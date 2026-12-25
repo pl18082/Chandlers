@@ -1,0 +1,17 @@
+{
+  "name": "UK Monikers",
+  "short_name": "UK Monikers",
+  "description": "Three-round UK party game for Android and iOS",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1d2438",
+  "theme_color": "#c95b6b",
+  "icons": [
+    {
+      "src": "./logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

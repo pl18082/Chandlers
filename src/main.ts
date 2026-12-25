@@ -349,7 +349,7 @@ function renderTopBar(): string {
   return `
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge">UK</div>
+        <img class="brand-logo" src="./logo.svg" alt="" width="42" height="42" />
         <div>
           <h1 class="brand-title">UK Monikers</h1>
           <p class="brand-sub">${roomBadge}</p>
@@ -997,3 +997,58 @@ appEl.addEventListener('change', (e) => {
 });
 
 render();
+
+// UK Candy Splash Screen loader
+(() => {
+  const splash = document.getElementById('splash-screen');
+  const barFill = document.getElementById('splash-bar-fill');
+  const statusEl = document.getElementById('splash-status');
+  const pctEl = document.getElementById('splash-pct');
+  const skipBtn = document.getElementById('splash-skip');
+  if (!splash || !barFill || !statusEl || !pctEl) return;
+
+  const stages: Array<{ at: number; label: string }> = [
+    { at: 0, label: 'PUTTING THE KETTLE ON...' },
+    { at: 24, label: 'SHUFFLING THE BISCUIT TIN...' },
+    { at: 52, label: 'POLISHING CHARADES HANDS...' },
+    { at: 78, label: 'CHECKING THE WEATHER...' },
+    { at: 96, label: 'READY TO PLAY!' },
+  ];
+
+  const checkpoints = [14, 29, 44, 61, 76, 88, 100];
+  let stepIdx = 0;
+  let dismissed = false;
+  let timer: number | null = null;
+
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    if (timer !== null) window.clearTimeout(timer);
+    splash.classList.add('is-done');
+    window.setTimeout(() => splash.remove(), 480);
+  };
+
+  skipBtn?.addEventListener('click', dismiss);
+
+  const advance = () => {
+    if (dismissed) return;
+    const pct = checkpoints[stepIdx] ?? 100;
+    barFill.style.inlineSize = `${pct}%`;
+    pctEl.textContent = `${pct}%`;
+    for (let i = stages.length - 1; i >= 0; i -= 1) {
+      if (pct >= stages[i].at) {
+        statusEl.textContent = stages[i].label;
+        break;
+      }
+    }
+    stepIdx += 1;
+    if (pct >= 100) {
+      timer = window.setTimeout(dismiss, 380);
+      return;
+    }
+    const delay = pct === 88 ? 420 : 250;
+    timer = window.setTimeout(advance, delay);
+  };
+
+  timer = window.setTimeout(advance, 160);
+})();
