@@ -350,24 +350,39 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-function renderTopBar(): string {
+function renderTopBar(compact = false): string {
   const roomBadge = gameState ? `Room ${escapeHtml(gameState.roomCode)}` : 'UK Edition';
+  if (compact && gameState) {
+    return `
+      <header class="topbar topbar--compact">
+        <div class="brand">
+          <img class="brand-logo" src="./logo.svg" alt="" width="34" height="34" style="inline-size:34px;block-size:34px;" />
+          <div class="brand-text">
+            <h1 class="brand-title" style="font-size:1.05rem;">UK Monikers</h1>
+            <p class="brand-sub">${roomBadge}</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-exit" style="min-block-size:40px;padding:6px 12px;font-size:0.84rem;" data-action="leave-game">Exit</button>
+      </header>
+    `;
+  }
+
   return `
     <header class="topbar">
       <div class="brand">
-        <img class="brand-logo" src="./logo.svg" alt="" width="42" height="42" />
-        <div>
+        <img class="brand-logo" src="./logo.svg" alt="" width="40" height="40" />
+        <div class="brand-text">
           <h1 class="brand-title">UK Monikers</h1>
           <p class="brand-sub">${roomBadge}</p>
         </div>
       </div>
       <div class="topbar-actions">
-        ${deferredInstallPrompt ? '<button type="button" class="btn btn-primary" style="min-block-size:38px; padding:7px 12px; font-size:0.86rem;" data-action="install-app">Install</button>' : ''}
+        ${deferredInstallPrompt ? '<button type="button" class="btn btn-primary" data-action="install-app">Install</button>' : ''}
         <button type="button" class="btn btn-ghost" data-action="toggle-mute" aria-label="Toggle sound">
           ${isMuted() ? '🔇 Muted' : '🔊 Sound'}
         </button>
         <button type="button" class="btn btn-ghost" data-action="open-rules">Rules</button>
-        ${gameState ? '<button type="button" class="btn btn-ghost" data-action="leave-game">Exit</button>' : ''}
+        ${gameState ? '<button type="button" class="btn btn-exit" data-action="leave-game">Exit</button>' : ''}
       </div>
     </header>
   `;
@@ -394,43 +409,72 @@ function renderScoreboard(state: GameState): string {
 }
 
 function renderHome(): string {
-  const urlRoom = new URLSearchParams(window.location.search).get('room') || '';
+  const urlRoom = (new URLSearchParams(window.location.search).get('room') || '').toUpperCase();
+  const hasInvite = urlRoom.length >= 3;
+
+  const joinCard = `
+    <div class="subpanel ${hasInvite ? 'subpanel-cream' : ''}">
+      <strong>${hasInvite ? `Join Room ${escapeHtml(urlRoom)}` : 'Join a Room'}</strong>
+      <input
+        id="room-code-input"
+        class="input input-code"
+        type="text"
+        maxlength="6"
+        autocapitalize="characters"
+        enterkeyhint="go"
+        placeholder="BREW"
+        value="${escapeHtml(urlRoom)}"
+      />
+      <button type="button" class="btn ${hasInvite ? 'btn-primary' : 'btn-secondary'} btn-full" data-action="join-room">Join Game</button>
+    </div>
+  `;
+
+  const hostCard = `
+    <div class="subpanel">
+      <strong>Start a New Room</strong>
+      <span class="muted">Best on an iPad or the host's phone.</span>
+      <button type="button" class="btn ${hasInvite ? 'btn-secondary' : 'btn-primary'} btn-full" data-action="host-room">Host Game</button>
+    </div>
+  `;
+
   return `
     ${renderTopBar()}
     ${statusError ? `<div class="error-banner">${escapeHtml(statusError)}</div>` : ''}
     <section class="panel">
-      <div class="stack">
-        <h2 style="margin:0;">Play together on Android &amp; iOS</h2>
+      <div class="stack" style="gap:4px;">
+        <h2 class="section-heading">${hasInvite ? 'You’ve been invited to play!' : 'Play together on Android &amp; iOS'}</h2>
         <p class="muted" style="margin:0;">
-          Host on an iPad or phone, then let everyone scan the QR code or enter the 4-letter room code. No accounts required.
+          ${
+            hasInvite
+              ? 'Enter your name below and tap Join Game to jump straight into the room.'
+              : 'Host on an iPad or phone, then let everyone scan the QR code or enter the 4-letter room code.'
+          }
         </p>
       </div>
       <div class="field">
         <label for="player-name-input">Your Name</label>
-        <input id="player-name-input" class="input" type="text" maxlength="20" placeholder="e.g. Jamie" value="${escapeHtml(myName)}" />
+        <input
+          id="player-name-input"
+          class="input"
+          type="text"
+          maxlength="20"
+          autocomplete="name"
+          enterkeyhint="done"
+          placeholder="e.g. Jamie"
+          value="${escapeHtml(myName)}"
+        />
       </div>
       <div class="split">
-        <div class="panel" style="padding:14px; background:var(--bg);">
-          <strong>Start a New Room</strong>
-          <span class="muted">Best on an iPad or the host's phone.</span>
-          <button type="button" class="btn btn-primary btn-full" data-action="host-room">Host Game</button>
-        </div>
-        <div class="panel" style="padding:14px; background:var(--bg);">
-          <strong>Join a Room</strong>
-          <input id="room-code-input" class="input input-code" type="text" maxlength="6" placeholder="BREW" value="${escapeHtml(urlRoom)}" />
-          <button type="button" class="btn btn-secondary btn-full" data-action="join-room">Join Game</button>
-        </div>
+        ${hasInvite ? `${joinCard}${hostCard}` : `${hostCard}${joinCard}`}
       </div>
     </section>
 
     <section class="panel">
-      <div class="row" style="justify-content:space-between;">
-        <div>
-          <strong>Playing on one device?</strong>
-          <div class="muted">Pass a single iPad or phone around the room.</div>
-        </div>
-        <button type="button" class="btn btn-secondary" data-action="pass-play">Pass &amp; Play</button>
+      <div class="stack" style="gap:6px;">
+        <h2 class="section-heading">Playing on one device?</h2>
+        <p class="muted" style="margin:0;">Pass a single iPad or phone around the room.</p>
       </div>
+      <button type="button" class="btn btn-secondary btn-full" data-action="pass-play">Pass &amp; Play</button>
     </section>
   `;
 }
@@ -439,12 +483,13 @@ function renderConnecting(): string {
   const code = connection?.roomCode || '';
   return `
     ${renderTopBar()}
-    <section class="panel" style="text-align:center; padding:32px 18px;">
-      <h2 style="margin:0;">Connecting to room ${escapeHtml(code)}…</h2>
-      <p class="muted">Finding the host over WebRTC. Make sure the host still has the room open.</p>
-      <div class="row" style="justify-content:center;">
-        <button type="button" class="btn btn-secondary" data-action="retry-join">Retry</button>
-        <button type="button" class="btn btn-ghost" data-action="leave-game">Back</button>
+    <section class="panel" style="text-align:center; padding:28px 18px;" role="status" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <h2 class="section-heading" style="font-size:1.3rem;">Connecting to room ${escapeHtml(code)}…</h2>
+      <p class="muted" style="margin:0;">Joining as <strong>${escapeHtml(myName || 'Player')}</strong>. Make sure the host still has the room open.</p>
+      <div class="split" style="margin-block-start:4px;">
+        <button type="button" class="btn btn-secondary btn-full" data-action="retry-join">Retry Connection</button>
+        <button type="button" class="btn btn-ghost btn-full" data-action="leave-game">Back</button>
       </div>
     </section>
   `;
@@ -455,6 +500,7 @@ function renderLobby(state: GameState): string {
   const teamA = players.filter((p) => p.team === 'A');
   const teamB = players.filter((p) => p.team === 'B');
   const me = state.players[myPlayerId];
+  const emptyTeamWarning = teamA.length === 0 || teamB.length === 0;
 
   if (mode === 'multiplayer' && isHost) {
     void ensureQrCode(state.roomCode);
@@ -466,7 +512,7 @@ function renderLobby(state: GameState): string {
       mode === 'multiplayer'
         ? `<section class="room-hero">
             <div class="stack" style="gap:6px;">
-              <span class="muted">Room Code</span>
+              <span class="muted">Room Code — scan or share to join</span>
               <div class="room-code-big">${escapeHtml(state.roomCode)}</div>
               <button type="button" class="btn btn-ghost" data-action="copy-link">Copy Invite Link</button>
             </div>
@@ -476,13 +522,14 @@ function renderLobby(state: GameState): string {
     }
 
     <section class="panel">
+      <h2 class="section-heading">Teams</h2>
       <div class="split">
         <div class="team-card team-a">
           <div class="row" style="justify-content:space-between;">
             <strong>${escapeHtml(state.settings.teamAName)} (${teamA.length})</strong>
             ${
               me && me.team !== 'A' && mode === 'multiplayer'
-                ? '<button type="button" class="btn btn-ghost" data-action="join-team-a">Join</button>'
+                ? '<button type="button" class="btn btn-ghost" data-action="join-team-a">Join Team</button>'
                 : ''
             }
           </div>
@@ -496,7 +543,7 @@ function renderLobby(state: GameState): string {
             <strong>${escapeHtml(state.settings.teamBName)} (${teamB.length})</strong>
             ${
               me && me.team !== 'B' && mode === 'multiplayer'
-                ? '<button type="button" class="btn btn-ghost" data-action="join-team-b">Join</button>'
+                ? '<button type="button" class="btn btn-ghost" data-action="join-team-b">Join Team</button>'
                 : ''
             }
           </div>
@@ -505,7 +552,15 @@ function renderLobby(state: GameState): string {
           </div>
         </div>
       </div>
+      ${
+        emptyTeamWarning && mode === 'multiplayer'
+          ? '<p class="muted" style="margin:0;">Tip: Have at least one player on each team before starting.</p>'
+          : ''
+      }
+    </section>
 
+    <section class="panel">
+      <h2 class="section-heading">Game Setup</h2>
       ${
         isHost
           ? `
@@ -541,7 +596,19 @@ function renderLobby(state: GameState): string {
               ${state.settings.useDrafting ? 'Deal Cards to Players' : 'Start Round 1'}
             </button>
           `
-          : `<p class="muted" style="text-align:center; margin:0;">Waiting for the host to start the game…</p>`
+          : `
+            <div class="subpanel">
+              <div class="row" style="justify-content:space-between;">
+                <span class="muted">Turn Timer</span>
+                <strong>${state.settings.turnSeconds} seconds</strong>
+              </div>
+              <div class="row" style="justify-content:space-between;">
+                <span class="muted">Deck Mode</span>
+                <strong>${state.settings.useDrafting ? `Draft ${state.settings.cardsPerPlayer} cards each` : `Quick Start (${state.settings.quickDeckSize} cards)`}</strong>
+              </div>
+            </div>
+            <p class="muted" style="text-align:center; margin:0;">Waiting for the host to start the game…</p>
+          `
       }
     </section>
   `;
@@ -551,18 +618,28 @@ function renderDrafting(state: GameState): string {
   const me = state.players[myPlayerId];
   if (!me) return renderConnecting();
   const target = Math.min(state.settings.cardsPerPlayer, me.draftHand.length);
-  const doneCount = Object.values(state.players).filter((p) => p.draftDone).length;
-  const totalCount = Object.values(state.players).length;
+  const allPlayers = Object.values(state.players);
+  const doneCount = allPlayers.filter((p) => p.draftDone).length;
 
   if (me.draftDone) {
     return `
       ${renderTopBar()}
       <section class="panel" style="text-align:center;">
-        <h2 style="margin:0;">Cards Locked In!</h2>
-        <p class="muted">Waiting for everyone else to finish picking (${doneCount}/${totalCount} ready)…</p>
+        <h2 class="section-heading" style="font-size:1.35rem;">Cards Locked In!</h2>
+        <p class="muted" style="margin:0;">Waiting for everyone else to finish picking (${doneCount}/${allPlayers.length} ready)…</p>
+        <div class="player-chips" style="justify-content:center;">
+          ${allPlayers
+            .map((p) => `<span class="chip ${p.draftDone ? 'chip-team-b' : ''}">${p.draftDone ? '✓' : '…'} ${escapeHtml(p.name)}</span>`)
+            .join('')}
+        </div>
         ${
           isHost
-            ? `<button type="button" class="btn btn-secondary" data-action="force-start-round">Start Now With Ready Cards</button>`
+            ? `
+              <div class="stack" style="gap:6px;">
+                <button type="button" class="btn btn-secondary btn-full" data-action="force-start-round">Start Now With Ready Cards</button>
+                <span class="muted" style="font-size:0.82rem;">Unfinished players' cards won't be included in the bowl.</span>
+              </div>
+            `
             : ''
         }
       </section>
@@ -572,12 +649,9 @@ function renderDrafting(state: GameState): string {
   return `
     ${renderTopBar()}
     <section class="panel">
-      <div class="row" style="justify-content:space-between;">
-        <div>
-          <h2 style="margin:0;">Pick ${target} Cards</h2>
-          <p class="muted" style="margin:0;">Choose the funniest or best cards to put into the shared bowl.</p>
-        </div>
-        <span class="points-pill">${localDraftSelection.size} / ${target}</span>
+      <div class="stack" style="gap:4px;">
+        <h2 class="section-heading">Pick ${target} Cards</h2>
+        <p class="muted" style="margin:0;">Tap your favourite ${target} cards to put into the shared bowl.</p>
       </div>
 
       <div class="draft-grid">
@@ -589,7 +663,7 @@ function renderDrafting(state: GameState): string {
             return `
               <button type="button" class="draft-card ${selected ? 'selected' : ''}" data-action="toggle-draft" data-card-id="${id}">
                 <div class="card-meta">
-                  <span>${escapeHtml(c.category)}</span>
+                  <span>${selected ? '✓ ' : ''}${escapeHtml(c.category)}</span>
                   <span class="points-pill">${c.points} pt${c.points > 1 ? 's' : ''}</span>
                 </div>
                 <strong style="font-size:1.05rem;">${escapeHtml(c.name)}</strong>
@@ -599,16 +673,19 @@ function renderDrafting(state: GameState): string {
           })
           .join('')}
       </div>
+    </section>
 
+    <div class="sticky-bar">
+      <span class="points-pill" style="flex-shrink:0;">${localDraftSelection.size} / ${target}</span>
       <button
         type="button"
         class="btn btn-success btn-full"
         data-action="submit-draft"
         ${localDraftSelection.size !== target ? 'disabled' : ''}
       >
-        Put ${target} Cards in the Bowl
+        Put ${target} Cards in Bowl
       </button>
-    </section>
+    </div>
   `;
 }
 
@@ -621,13 +698,21 @@ function renderRoundIntro(state: GameState): string {
     ${renderTopBar()}
     ${renderScoreboard(state)}
     <section class="panel" style="text-align:center;">
-      <h2 style="margin:0; font-size:1.6rem;">${escapeHtml(info.title)}</h2>
-      <p style="font-size:1.05rem; margin:0;">${escapeHtml(info.rule)}</p>
-      <p class="muted" style="margin:0;">${state.bowl.length} cards in the bowl · First up: <strong>${escapeHtml(activePlayer?.name || 'Team')}</strong> (${escapeHtml(teamName)})</p>
+      <div class="subpanel subpanel-cream">
+        <span class="muted" style="text-transform:uppercase;letter-spacing:0.08em;font-size:0.78rem;">Round ${state.round} of 3</span>
+        <h2 style="margin:0; font-size:1.6rem;">${escapeHtml(info.title.replace(/^Round \d+:\s*/, ''))}</h2>
+        <p style="font-size:1.05rem; font-weight:700; margin:0;">${escapeHtml(info.rule)}</p>
+      </div>
+      <div class="row" style="justify-content:center;">
+        <span class="chip">${state.bowl.length} cards in bowl</span>
+        <span class="chip ${state.activeTeam === 'A' ? 'chip-team-a' : 'chip-team-b'}">
+          First up: ${escapeHtml(activePlayer?.name || 'Team')} (${escapeHtml(teamName)})
+        </span>
+      </div>
       ${
         isHost
           ? `<button type="button" class="btn btn-primary btn-full" data-action="begin-round">Let's Go</button>`
-          : `<p class="muted">Waiting for host to begin the round…</p>`
+          : `<p class="muted" style="margin:0;">Waiting for host to begin the round…</p>`
       }
     </section>
   `;
@@ -638,20 +723,30 @@ function renderTurnReady(state: GameState): string {
   const teamName = state.activeTeam === 'A' ? state.settings.teamAName : state.settings.teamBName;
   const isMyTurn = mode === 'passplay' || state.activePlayerId === myPlayerId;
   const info = getRoundInfo(state.round);
+  const teamTint = state.activeTeam === 'A' ? 'panel-team-a' : 'panel-team-b';
 
   return `
     ${renderTopBar()}
     ${renderScoreboard(state)}
-    <section class="panel" style="text-align:center;">
-      <span class="muted">${escapeHtml(info.title)}</span>
-      <h2 style="margin:0; font-size:1.65rem;">
-        ${isMyTurn ? "It's Your Turn!" : `${escapeHtml(activePlayer?.name || 'Next Player')}'s Turn`}
+    <section class="panel ${teamTint}" style="text-align:center;">
+      <span class="muted" style="text-transform:uppercase;letter-spacing:0.06em;font-size:0.8rem;">${escapeHtml(info.title)}</span>
+      <h2 style="margin:0; font-size:1.7rem;">
+        ${
+          mode === 'passplay'
+            ? `Pass to ${escapeHtml(teamName)}!`
+            : isMyTurn
+              ? "It's Your Turn!"
+              : `${escapeHtml(activePlayer?.name || 'Next Player')}'s Turn`
+        }
       </h2>
-      <p class="muted" style="margin:0;">Team <strong>${escapeHtml(teamName)}</strong> · ${state.settings.turnSeconds}s on the clock</p>
+      <div class="subpanel" style="background:var(--candy-white);">
+        <strong style="font-size:0.9rem;">${escapeHtml(info.rule)}</strong>
+        <span class="muted" style="font-size:0.85rem;">Team ${escapeHtml(teamName)} · ${state.settings.turnSeconds}s on the clock</span>
+      </div>
       ${
         isMyTurn
           ? `<button type="button" class="btn btn-primary btn-full" data-action="start-turn">Start Turn</button>`
-          : `<p class="muted">Get ready to guess if you're on ${escapeHtml(teamName)}!</p>`
+          : `<p class="muted" style="margin:0;">Get ready to guess if you're on ${escapeHtml(teamName)}!</p>`
       }
     </section>
   `;
@@ -667,12 +762,14 @@ function renderTurnActive(state: GameState): string {
   const card = state.currentCardId ? CARD_MAP[state.currentCardId] : null;
 
   return `
-    ${renderTopBar()}
+    ${renderTopBar(true)}
     ${renderScoreboard(state)}
-    <section class="panel">
-      <div id="turn-timer-num" class="timer-big ${secLeft <= 10 ? 'urgent' : ''}">${secLeft}s</div>
-      <div class="timer-bar-wrap">
-        <div id="turn-timer-bar" class="timer-bar" style="width:${pct}%"></div>
+    <section class="panel turn-panel">
+      <div class="stack" style="gap:8px;">
+        <div id="turn-timer-num" class="timer-big ${secLeft <= 10 ? 'urgent' : ''}">${secLeft}s</div>
+        <div class="timer-bar-wrap">
+          <div id="turn-timer-bar" class="timer-bar" style="width:${pct}%"></div>
+        </div>
       </div>
 
       ${
@@ -692,7 +789,7 @@ function renderTurnActive(state: GameState): string {
             </div>
           `
           : `
-            <div class="panel" style="background:var(--bg); text-align:center; padding:28px 16px;">
+            <div class="subpanel" style="text-align:center; padding:28px 16px; margin-block:auto;">
               <h2 style="margin:0;">${escapeHtml(activePlayer?.name || 'Player')} is giving clues!</h2>
               <p class="muted" style="margin:0;">Team ${escapeHtml(teamName)} — shout out your guesses!</p>
               <p class="muted" style="margin:0;">Guessed so far this turn: <strong>${state.turnLog.filter((i) => i.guessed).length}</strong></p>
@@ -710,7 +807,8 @@ function renderTurnActive(state: GameState): string {
 
 function renderTurnReview(state: GameState): string {
   const activePlayer = state.activePlayerId ? state.players[state.activePlayerId] : null;
-  const guessedCount = state.turnLog.filter((i) => i.guessed).length;
+  const guessedItems = state.turnLog.filter((i) => i.guessed);
+  const guessedPoints = guessedItems.reduce((sum, item) => sum + (CARD_MAP[item.cardId]?.points ?? 1), 0);
   const canEdit = isHost || mode === 'passplay';
 
   return `
@@ -719,8 +817,11 @@ function renderTurnReview(state: GameState): string {
     <section class="panel">
       <div class="row" style="justify-content:space-between;">
         <div>
-          <h2 style="margin:0;">Turn Complete!</h2>
-          <p class="muted" style="margin:0;">${escapeHtml(activePlayer?.name || 'Player')} got ${guessedCount} card${guessedCount === 1 ? '' : 's'}.</p>
+          <h2 class="section-heading" style="font-size:1.3rem;">Turn Complete!</h2>
+          <p class="muted" style="margin:0;">
+            ${escapeHtml(activePlayer?.name || 'Player')} got ${guessedItems.length} card${guessedItems.length === 1 ? '' : 's'}
+            (<strong>+${guessedPoints} pt${guessedPoints === 1 ? '' : 's'}</strong>).
+          </p>
         </div>
       </div>
 
@@ -763,16 +864,22 @@ function renderTurnReview(state: GameState): string {
 }
 
 function renderRoundOver(state: GameState): string {
+  const nextRoundNum = (state.round + 1) as 1 | 2 | 3;
+  const nextInfo = getRoundInfo(nextRoundNum);
   return `
     ${renderTopBar()}
     ${renderScoreboard(state)}
     <section class="panel" style="text-align:center;">
       <h2 style="margin:0; font-size:1.6rem;">End of Round ${state.round}!</h2>
-      <p class="muted" style="margin:0;">All ${state.masterDeck.length} cards were guessed. Time to reshuffle the exact same cards for Round ${state.round + 1}.</p>
+      <p class="muted" style="margin:0;">All ${state.masterDeck.length} cards were guessed. Same pile, reshuffled!</p>
+      <div class="subpanel subpanel-cream">
+        <strong>Up next: ${escapeHtml(nextInfo.title)}</strong>
+        <span class="muted">${escapeHtml(nextInfo.rule)}</span>
+      </div>
       ${
         isHost
-          ? `<button type="button" class="btn btn-primary btn-full" data-action="next-round">Continue to Round ${state.round + 1}</button>`
-          : `<p class="muted">Waiting for host to start Round ${state.round + 1}…</p>`
+          ? `<button type="button" class="btn btn-primary btn-full" data-action="next-round">Continue to Round ${nextRoundNum}</button>`
+          : `<p class="muted" style="margin:0;">Waiting for host to start Round ${nextRoundNum}…</p>`
       }
     </section>
   `;
@@ -786,6 +893,10 @@ function renderGameOver(state: GameState): string {
       : A > B
         ? `${state.settings.teamAName} Win!`
         : `${state.settings.teamBName} Win!`;
+  const winningTeam = A > B ? 'A' : B > A ? 'B' : null;
+  const winners = winningTeam
+    ? Object.values(state.players).filter((p) => p.team === winningTeam)
+    : [];
 
   return `
     ${renderTopBar()}
@@ -796,10 +907,20 @@ function renderGameOver(state: GameState): string {
         Final Score: ${escapeHtml(state.settings.teamAName)} ${A} — ${B} ${escapeHtml(state.settings.teamBName)}
       </p>
       ${
-        isHost
-          ? `<button type="button" class="btn btn-primary btn-full" data-action="play-again">Play Again (New Cards)</button>`
-          : `<p class="muted">Waiting for host to start a new game…</p>`
+        winners.length > 0
+          ? `<div class="player-chips" style="justify-content:center;">
+              ${winners.map((p) => `<span class="chip ${winningTeam === 'A' ? 'chip-team-a' : 'chip-team-b'}">👑 ${escapeHtml(p.name)}</span>`).join('')}
+            </div>`
+          : ''
       }
+      <div class="stack" style="gap:10px;">
+        ${
+          isHost
+            ? `<button type="button" class="btn btn-primary btn-full" data-action="play-again">Play Again (New Cards)</button>`
+            : `<p class="muted" style="margin:0;">Waiting for host to start a new game…</p>`
+        }
+        <button type="button" class="btn btn-ghost btn-full" data-action="leave-game">Back to Home</button>
+      </div>
     </section>
   `;
 }
@@ -866,6 +987,14 @@ appEl.addEventListener('click', (e) => {
       render();
       break;
     case 'leave-game':
+      if (
+        gameState &&
+        gameState.phase !== 'lobby' &&
+        gameState.phase !== 'game_over' &&
+        !window.confirm('Leave the current game?')
+      ) {
+        break;
+      }
       leaveGame();
       break;
     case 'host-room': {
@@ -881,7 +1010,7 @@ appEl.addEventListener('click', (e) => {
     }
     case 'retry-join':
       if (connection) {
-        connection.sendToHost({ type: 'join', playerId: myPlayerId, name: myName });
+        joinRoomAsClient(connection.roomCode, myName);
       }
       break;
     case 'pass-play':
