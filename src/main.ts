@@ -1144,8 +1144,25 @@ render();
 
 // PWA service worker registration & Android Chrome install prompt
 if ('serviceWorker' in navigator) {
+  let reloadingForSw = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadingForSw) return;
+    reloadingForSw = true;
+    window.location.reload();
+  });
+
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('./sw.js').catch(() => {});
+    void navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        void reg.update();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            void reg.update();
+          }
+        });
+      })
+      .catch(() => {});
   });
 }
 

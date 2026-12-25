@@ -1,4 +1,4 @@
-const CACHE_NAME = 'uk-monikers-v1';
+const CACHE_NAME = 'uk-monikers-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -33,9 +33,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  const networkReq = req.mode === 'navigate' ? new Request(req, { cache: 'no-cache' }) : req;
+
   // Network-first so updates roll out promptly; fall back to cache offline
   event.respondWith(
-    fetch(req)
+    fetch(networkReq)
       .then((res) => {
         if (res.ok) {
           const clone = res.clone();
