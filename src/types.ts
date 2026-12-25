@@ -1,6 +1,6 @@
-export type AppLanguage = 'en' | 'fr' | 'es' | 'de' | 'it';
+export type AppLanguage = 'en' | 'fr' | 'es' | 'de' | 'it' | 'pl';
 
-export type DeckLocale = 'en-GB' | 'fr-FR' | 'es-ES' | 'de-DE' | 'de-CH' | 'it-IT';
+export type DeckLocale = 'en-GB' | 'fr-FR' | 'es-ES' | 'de-DE' | 'de-CH' | 'it-IT' | 'pl-PL';
 
 export type CardCategory =
   | 'Telly & Film'

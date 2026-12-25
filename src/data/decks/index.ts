@@ -5,6 +5,7 @@ import { DE_CARDS } from './de-DE';
 import { ES_CARDS } from './es-ES';
 import { FR_CARDS } from './fr-FR';
 import { IT_CARDS } from './it-IT';
+import { PL_CARDS } from './pl-PL';
 
 export interface LocaleOption {
   locale: DeckLocale;
@@ -19,6 +20,7 @@ export const DECK_LOCALES: LocaleOption[] = [
   { locale: 'de-DE', label: 'Deutschland (de-DE)', flag: '🇩🇪' },
   { locale: 'de-CH', label: 'Schweiz (de-CH)', flag: '🇨🇭' },
   { locale: 'it-IT', label: 'Italia (it-IT)', flag: '🇮🇹' },
+  { locale: 'pl-PL', label: 'Polska (pl-PL)', flag: '🇵🇱' },
 ];
 
 export const DECKS_BY_LOCALE: Record<DeckLocale, MonikersCard[]> = {
@@ -28,6 +30,7 @@ export const DECKS_BY_LOCALE: Record<DeckLocale, MonikersCard[]> = {
   'de-DE': DE_CARDS,
   'de-CH': DE_CH_CARDS,
   'it-IT': IT_CARDS,
+  'pl-PL': PL_CARDS,
 };
 
 export const ALL_CARDS: MonikersCard[] = [
@@ -37,6 +40,7 @@ export const ALL_CARDS: MonikersCard[] = [
   ...DE_CARDS,
   ...DE_CH_CARDS,
   ...IT_CARDS,
+  ...PL_CARDS,
 ];
 
 export function getDeckForLocale(locale: DeckLocale): MonikersCard[] {
