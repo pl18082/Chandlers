@@ -1287,10 +1287,10 @@ window.addEventListener('appinstalled', () => {
   if (!splash || !barFill || !statusEl || !pctEl) return;
 
   const stages: Array<{ at: number; label: string }> = [
-    { at: 0, label: 'PUTTING THE KETTLE ON...' },
-    { at: 24, label: 'SHUFFLING THE BISCUIT TIN...' },
-    { at: 52, label: 'POLISHING CHARADES HANDS...' },
-    { at: 78, label: 'CHECKING THE WEATHER...' },
+    { at: 0, label: 'PACKING PASSPORTS...' },
+    { at: 24, label: 'SHUFFLING WORLD DECKS...' },
+    { at: 52, label: 'WARMING UP CHARADES HANDS...' },
+    { at: 78, label: 'CHECKING LOCAL TIMEZONES...' },
     { at: 96, label: 'READY TO PLAY!' },
   ];
 
