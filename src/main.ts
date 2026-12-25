@@ -12,6 +12,7 @@ import {
   markCardGuessed,
   markCardSkipped,
   resetToLobby,
+  setDedicatedHostMode,
   startGameFromLobby,
   startTurn,
   submitPlayerDraft,
@@ -235,7 +236,7 @@ async function ensureQrCode(roomCode: string): Promise<void> {
   }
 }
 
-function hostRoom(playerName: string): void {
+function hostRoom(playerName: string, dedicatedHost = false): void {
   unlockAudio();
   statusError = '';
   myName = playerName.trim() || 'Host';
@@ -245,7 +246,7 @@ function hostRoom(playerName: string): void {
   mode = 'multiplayer';
   isHost = true;
   localDraftSelection.clear();
-  gameState = createInitialState(code, myPlayerId, myName);
+  gameState = createInitialState(code, myPlayerId, myName, dedicatedHost);
 
   connection?.leave();
   connection = connectToRoom(code, true, {
@@ -432,8 +433,9 @@ function renderHome(): string {
   const hostCard = `
     <div class="subpanel">
       <strong>Start a New Room</strong>
-      <span class="muted">Best on an iPad or the host's phone.</span>
-      <button type="button" class="btn ${hasInvite ? 'btn-secondary' : 'btn-primary'} btn-full" data-action="host-room">Host Game</button>
+      <span class="muted">Play on your own phone, or use an iPad as a dedicated tabletop scoreboard.</span>
+      <button type="button" class="btn ${hasInvite ? 'btn-secondary' : 'btn-primary'} btn-full" data-action="host-room">Host &amp; Play</button>
+      <button type="button" class="btn btn-accent btn-full" data-action="host-display">iPad / Display Host</button>
     </div>
   `;
 
@@ -576,6 +578,13 @@ function renderLobby(state: GameState): string {
             </div>
             <div class="split">
               <div class="field">
+                <label for="host-mode">Host Device</label>
+                <select id="host-mode" class="input">
+                  <option value="player" ${!state.settings.dedicatedHost ? 'selected' : ''}>Host &amp; Play (in a team)</option>
+                  <option value="display" ${state.settings.dedicatedHost ? 'selected' : ''}>Dedicated Display (iPad / TV)</option>
+                </select>
+              </div>
+              <div class="field">
                 <label for="turn-seconds">Turn Timer</label>
                 <select id="turn-seconds" class="input">
                   <option value="45" ${state.settings.turnSeconds === 45 ? 'selected' : ''}>45 seconds</option>
@@ -583,16 +592,16 @@ function renderLobby(state: GameState): string {
                   <option value="90" ${state.settings.turnSeconds === 90 ? 'selected' : ''}>90 seconds</option>
                 </select>
               </div>
-              <div class="field">
-                <label for="deck-mode">Deck Setup</label>
-                <select id="deck-mode" class="input">
-                  <option value="draft" ${state.settings.useDrafting ? 'selected' : ''}>Draft ${state.settings.cardsPerPlayer} cards per player</option>
-                  <option value="quick30" ${!state.settings.useDrafting && state.settings.quickDeckSize === 30 ? 'selected' : ''}>Quick Start (30 random UK cards)</option>
-                  <option value="quick45" ${!state.settings.useDrafting && state.settings.quickDeckSize === 45 ? 'selected' : ''}>Quick Start (45 random UK cards)</option>
-                </select>
-              </div>
             </div>
-            <button type="button" class="btn btn-primary btn-full" data-action="start-game">
+            <div class="field">
+              <label for="deck-mode">Deck Setup</label>
+              <select id="deck-mode" class="input">
+                <option value="draft" ${state.settings.useDrafting ? 'selected' : ''}>Draft ${state.settings.cardsPerPlayer} cards per player</option>
+                <option value="quick30" ${!state.settings.useDrafting && state.settings.quickDeckSize === 30 ? 'selected' : ''}>Quick Start (30 random UK cards)</option>
+                <option value="quick45" ${!state.settings.useDrafting && state.settings.quickDeckSize === 45 ? 'selected' : ''}>Quick Start (45 random UK cards)</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary btn-full" data-action="start-game" ${players.length === 0 ? 'disabled' : ''}>
               ${state.settings.useDrafting ? 'Deal Cards to Players' : 'Start Round 1'}
             </button>
           `
@@ -616,10 +625,30 @@ function renderLobby(state: GameState): string {
 
 function renderDrafting(state: GameState): string {
   const me = state.players[myPlayerId];
-  if (!me) return renderConnecting();
-  const target = Math.min(state.settings.cardsPerPlayer, me.draftHand.length);
   const allPlayers = Object.values(state.players);
   const doneCount = allPlayers.filter((p) => p.draftDone).length;
+
+  if (!me && isHost && state.settings.dedicatedHost) {
+    return `
+      ${renderTopBar()}
+      <section class="panel" style="text-align:center;">
+        <h2 class="section-heading" style="font-size:1.6rem;">Players Are Picking Cards!</h2>
+        <p class="muted" style="margin:0; font-size:1.05rem;">${doneCount} of ${allPlayers.length} players ready</p>
+        <div class="player-chips" style="justify-content:center;">
+          ${allPlayers
+            .map((p) => `<span class="chip ${p.draftDone ? 'chip-team-b' : ''}" style="font-size:1rem; padding:8px 14px;">${p.draftDone ? '✓' : '…'} ${escapeHtml(p.name)}</span>`)
+            .join('')}
+        </div>
+        <div class="stack" style="gap:6px;">
+          <button type="button" class="btn btn-secondary btn-full" data-action="force-start-round">Start Now With Ready Cards</button>
+          <span class="muted" style="font-size:0.84rem;">Unfinished players' cards won't be included in the bowl.</span>
+        </div>
+      </section>
+    `;
+  }
+
+  if (!me) return renderConnecting();
+  const target = Math.min(state.settings.cardsPerPlayer, me.draftHand.length);
 
   if (me.draftDone) {
     return `
@@ -755,11 +784,13 @@ function renderTurnReady(state: GameState): string {
 function renderTurnActive(state: GameState): string {
   const activePlayer = state.activePlayerId ? state.players[state.activePlayerId] : null;
   const teamName = state.activeTeam === 'A' ? state.settings.teamAName : state.settings.teamBName;
-  const isMyTurn = mode === 'passplay' || state.activePlayerId === myPlayerId;
+  const isDisplayHost = isHost && state.settings.dedicatedHost && mode === 'multiplayer';
+  const isMyTurn = !isDisplayHost && (mode === 'passplay' || state.activePlayerId === myPlayerId);
   const msLeft = state.turnEndsAt ? Math.max(0, state.turnEndsAt - Date.now()) : 0;
   const secLeft = Math.ceil(msLeft / 1000);
   const pct = Math.max(0, Math.min(100, (msLeft / (state.settings.turnSeconds * 1000)) * 100));
   const card = state.currentCardId ? CARD_MAP[state.currentCardId] : null;
+  const guessedThisTurn = state.turnLog.filter((i) => i.guessed).length;
 
   return `
     ${renderTopBar(true)}
@@ -788,13 +819,25 @@ function renderTurnActive(state: GameState): string {
               <button type="button" class="btn btn-success" data-action="got-card" data-card-id="${card.id}">Got It!</button>
             </div>
           `
-          : `
-            <div class="subpanel" style="text-align:center; padding:28px 16px; margin-block:auto;">
-              <h2 style="margin:0;">${escapeHtml(activePlayer?.name || 'Player')} is giving clues!</h2>
-              <p class="muted" style="margin:0;">Team ${escapeHtml(teamName)} — shout out your guesses!</p>
-              <p class="muted" style="margin:0;">Guessed so far this turn: <strong>${state.turnLog.filter((i) => i.guessed).length}</strong></p>
-            </div>
-          `
+          : isDisplayHost
+            ? `
+              <div class="display-turn-banner ${state.activeTeam === 'A' ? 'team-a' : 'team-b'}">
+                <span class="muted" style="text-transform:uppercase;letter-spacing:0.08em;font-size:0.9rem;">Now Giving Clues</span>
+                <h2 class="display-player-name">${escapeHtml(activePlayer?.name || 'Player')}</h2>
+                <div class="display-stats-row">
+                  <span class="display-stat-pill">Team ${escapeHtml(teamName)}</span>
+                  <span class="display-stat-pill">Guessed: ${guessedThisTurn}</span>
+                  <span class="display-stat-pill">In Bowl: ${state.bowl.length}</span>
+                </div>
+              </div>
+            `
+            : `
+              <div class="subpanel" style="text-align:center; padding:28px 16px; margin-block:auto;">
+                <h2 style="margin:0;">${escapeHtml(activePlayer?.name || 'Player')} is giving clues!</h2>
+                <p class="muted" style="margin:0;">Team ${escapeHtml(teamName)} — shout out your guesses!</p>
+                <p class="muted" style="margin:0;">Guessed so far this turn: <strong>${guessedThisTurn}</strong></p>
+              </div>
+            `
       }
       ${
         isHost && !isMyTurn
@@ -926,6 +969,11 @@ function renderGameOver(state: GameState): string {
 }
 
 function render(): void {
+  const isDisplayHost = Boolean(
+    gameState && isHost && gameState.settings.dedicatedHost && mode === 'multiplayer',
+  );
+  appEl.classList.toggle('is-display-host', isDisplayHost);
+
   if (mode === 'home') {
     appEl.innerHTML = renderHome();
     return;
@@ -999,7 +1047,12 @@ appEl.addEventListener('click', (e) => {
       break;
     case 'host-room': {
       const nameInput = document.getElementById('player-name-input') as HTMLInputElement | null;
-      hostRoom(nameInput?.value || 'Host');
+      hostRoom(nameInput?.value || 'Host', false);
+      break;
+    }
+    case 'host-display': {
+      const nameInput = document.getElementById('player-name-input') as HTMLInputElement | null;
+      hostRoom(nameInput?.value || 'Host', true);
       break;
     }
     case 'join-room': {
@@ -1123,7 +1176,11 @@ appEl.addEventListener('click', (e) => {
 appEl.addEventListener('change', (e) => {
   if (!gameState || !isHost) return;
   const el = e.target as HTMLInputElement | HTMLSelectElement;
-  if (el.id === 'team-a-name') {
+  if (el.id === 'host-mode') {
+    updateAndBroadcast(
+      setDedicatedHostMode(gameState, myPlayerId, myName, el.value === 'display'),
+    );
+  } else if (el.id === 'team-a-name') {
     updateAndBroadcast(updateSettings(gameState, { teamAName: el.value.trim() || 'Tea' }));
   } else if (el.id === 'team-b-name') {
     updateAndBroadcast(updateSettings(gameState, { teamBName: el.value.trim() || 'Biscuits' }));

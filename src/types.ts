@@ -50,6 +50,7 @@ export interface GameSettings {
   useDrafting: boolean;
   quickDeckSize: number;
   allowSkip: boolean;
+  dedicatedHost: boolean;
 }
 
 export interface GameState {

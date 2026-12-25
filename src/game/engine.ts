@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   useDrafting: true,
   quickDeckSize: 36,
   allowSkip: true,
+  dedicatedHost: false,
 };
 
 export function shuffle<T>(items: readonly T[]): T[] {
@@ -43,6 +44,7 @@ export function createInitialState(
   roomCode: string,
   hostId: string,
   hostName: string,
+  dedicatedHost = false,
 ): GameState {
   const hostPlayer: Player = {
     id: hostId,
@@ -59,14 +61,14 @@ export function createInitialState(
     roomCode: roomCode.toUpperCase(),
     phase: 'lobby',
     round: 1,
-    settings: { ...DEFAULT_SETTINGS },
-    players: { [hostId]: hostPlayer },
-    turnOrderA: [hostId],
+    settings: { ...DEFAULT_SETTINGS, dedicatedHost },
+    players: dedicatedHost ? {} : { [hostId]: hostPlayer },
+    turnOrderA: dedicatedHost ? [] : [hostId],
     turnOrderB: [],
     nextIndexA: 0,
     nextIndexB: 0,
     activeTeam: 'A',
-    activePlayerId: hostId,
+    activePlayerId: dedicatedHost ? null : hostId,
     masterDeck: [],
     bowl: [],
     currentCardId: null,
@@ -76,6 +78,38 @@ export function createInitialState(
     roundScores: [],
     updatedAt: Date.now(),
   };
+}
+
+export function setDedicatedHostMode(
+  state: GameState,
+  hostId: string,
+  hostName: string,
+  dedicatedHost: boolean,
+): GameState {
+  if (state.phase !== 'lobby') return state;
+  const nextPlayers = { ...state.players };
+  if (dedicatedHost) {
+    delete nextPlayers[hostId];
+  } else if (!nextPlayers[hostId]) {
+    const countA = Object.values(nextPlayers).filter((p) => p.team === 'A').length;
+    const countB = Object.values(nextPlayers).filter((p) => p.team === 'B').length;
+    nextPlayers[hostId] = {
+      id: hostId,
+      name: hostName.trim() || 'Host',
+      team: countA <= countB ? 'A' : 'B',
+      isHost: true,
+      connected: true,
+      draftHand: [],
+      draftKept: [],
+      draftDone: false,
+    };
+  }
+  return rebuildTurnOrders({
+    ...state,
+    settings: { ...state.settings, dedicatedHost },
+    players: nextPlayers,
+    updatedAt: Date.now(),
+  });
 }
 
 function rebuildTurnOrders(state: GameState): GameState {
