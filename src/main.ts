@@ -56,6 +56,12 @@ let statusError = '';
 let timerInterval: number | null = null;
 let lastTickSecond = -1;
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+
 const appEl = document.getElementById('app')!;
 const rulesDialog = document.getElementById('rules-dialog') as HTMLDialogElement;
 
@@ -356,6 +362,7 @@ function renderTopBar(): string {
         </div>
       </div>
       <div class="topbar-actions">
+        ${deferredInstallPrompt ? '<button type="button" class="btn btn-primary" style="min-block-size:38px; padding:7px 12px; font-size:0.86rem;" data-action="install-app">Install</button>' : ''}
         <button type="button" class="btn btn-ghost" data-action="toggle-mute" aria-label="Toggle sound">
           ${isMuted() ? '🔇 Muted' : '🔊 Sound'}
         </button>
@@ -843,6 +850,14 @@ appEl.addEventListener('click', (e) => {
   unlockAudio();
 
   switch (action) {
+    case 'install-app':
+      if (deferredInstallPrompt) {
+        void deferredInstallPrompt.prompt().then(() => {
+          deferredInstallPrompt = null;
+          render();
+        });
+      }
+      break;
     case 'open-rules':
       rulesDialog.showModal();
       break;
@@ -997,6 +1012,24 @@ appEl.addEventListener('change', (e) => {
 });
 
 render();
+
+// PWA service worker registration & Android Chrome install prompt
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event as BeforeInstallPromptEvent;
+  render();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  render();
+});
 
 // UK Candy Splash Screen loader
 (() => {
