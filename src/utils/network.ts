@@ -1,7 +1,21 @@
-import { joinRoom, type Room } from 'trystero/mqtt';
+import mqtt, { type MqttClient } from 'mqtt';
 import type { ClientMessage, HostMessage } from '../types';
 
-const APP_ID = 'uk-monikers-party-v1';
+const TOPIC_PREFIX = 'uk-monikers-party-v1';
+const BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+];
+
+interface ClientEnvelope {
+  senderId: string;
+  msg: ClientMessage;
+}
+
+interface HostEnvelope {
+  targetId?: string;
+  msg: HostMessage;
+}
 
 export interface RoomConnection {
   roomCode: string;
@@ -26,52 +40,101 @@ export function connectToRoom(
   callbacks: RoomCallbacks,
 ): RoomConnection {
   const normalized = roomCode.trim().toUpperCase();
-  const room: Room = joinRoom({ appId: APP_ID }, `room-${normalized}`);
+  const baseTopic = `${TOPIC_PREFIX}/room-${normalized}`;
+  const toHostTopic = `${baseTopic}/to-host`;
+  const toClientsTopic = `${baseTopic}/to-clients`;
+  const myPeerId = Math.random().toString(36).slice(2, 10);
 
-  const [sendClientMsg, onClientMsg] = room.makeAction<string>('client_msg');
-  const [sendHostMsg, onHostMsg] = room.makeAction<string>('host_msg');
+  let closed = false;
+  let client: MqttClient | null = null;
+  let fallbackTimer: number | null = null;
+  const knownPeers = new Set<string>();
 
-  onClientMsg((raw, peerId) => {
-    try {
-      const data = JSON.parse(raw) as ClientMessage;
-      callbacks.onClientMessage?.(data, peerId);
-    } catch {
-      // Ignore malformed payloads
-    }
-  });
+  function connectBroker(idx: number): void {
+    if (closed) return;
+    const url = BROKERS[idx % BROKERS.length];
 
-  onHostMsg((raw, peerId) => {
-    try {
-      const data = JSON.parse(raw) as HostMessage;
-      callbacks.onHostMessage?.(data, peerId);
-    } catch {
-      // Ignore malformed payloads
-    }
-  });
+    const c = mqtt.connect(url, {
+      reconnectPeriod: 2500,
+      connectTimeout: 5000,
+      clean: true,
+    });
+    client = c;
 
-  room.onPeerJoin((peerId) => {
-    callbacks.onPeerJoin?.(peerId);
-  });
+    if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+    fallbackTimer = window.setTimeout(() => {
+      if (!closed && !c.connected) {
+        c.end(true);
+        connectBroker((idx + 1) % BROKERS.length);
+      }
+    }, 4500);
 
-  room.onPeerLeave((peerId) => {
-    callbacks.onPeerLeave?.(peerId);
-  });
+    c.on('connect', () => {
+      if (closed) return;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (isHost) {
+        c.subscribe(toHostTopic);
+      } else {
+        c.subscribe(toClientsTopic);
+        callbacks.onPeerJoin?.('host');
+      }
+    });
+
+    c.on('message', (topic, payload) => {
+      if (closed) return;
+      try {
+        const raw = payload.toString();
+        if (isHost && topic === toHostTopic) {
+          const env = JSON.parse(raw) as ClientEnvelope;
+          if (!knownPeers.has(env.senderId)) {
+            knownPeers.add(env.senderId);
+            callbacks.onPeerJoin?.(env.senderId);
+          }
+          callbacks.onClientMessage?.(env.msg, env.senderId);
+        } else if (!isHost && topic === toClientsTopic) {
+          const env = JSON.parse(raw) as HostEnvelope;
+          if (env.targetId && env.targetId !== myPeerId) return;
+          knownPeers.add('host');
+          callbacks.onHostMessage?.(env.msg, 'host');
+        }
+      } catch {
+        // Ignore malformed payloads
+      }
+    });
+  }
+
+  connectBroker(0);
 
   return {
     roomCode: normalized,
     isHost,
     sendToHost: (msg) => {
-      void sendClientMsg(JSON.stringify(msg));
+      if (!client?.connected) return;
+      const env: ClientEnvelope = { senderId: myPeerId, msg };
+      client.publish(toHostTopic, JSON.stringify(env));
     },
     broadcastState: (msg) => {
-      void sendHostMsg(JSON.stringify(msg));
+      if (!client?.connected) return;
+      const env: HostEnvelope = { msg };
+      client.publish(toClientsTopic, JSON.stringify(env));
     },
     sendToPeer: (msg, peerId) => {
-      void sendHostMsg(JSON.stringify(msg), peerId);
+      if (!client?.connected) return;
+      const env: HostEnvelope = { targetId: peerId, msg };
+      client.publish(toClientsTopic, JSON.stringify(env));
     },
-    getPeerCount: () => Object.keys(room.getPeers()).length,
+    getPeerCount: () => knownPeers.size,
     leave: () => {
-      room.leave();
+      closed = true;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      client?.end(true);
+      client = null;
     },
   };
 }
