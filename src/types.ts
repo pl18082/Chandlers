@@ -1,10 +1,16 @@
+export type AppLanguage = 'en' | 'fr' | 'es' | 'de' | 'it';
+
+export type DeckLocale = 'en-GB' | 'fr-FR' | 'es-ES' | 'de-DE' | 'it-IT';
+
 export type CardCategory =
   | 'Telly & Film'
   | 'Food & Drink'
   | 'British Life'
   | 'Icons'
   | 'Slang & Idioms'
-  | 'Places';
+  | 'Places'
+  | 'Culture'
+  | 'Everyday Life';
 
 export interface MonikersCard {
   id: string;
@@ -51,6 +57,8 @@ export interface GameSettings {
   quickDeckSize: number;
   allowSkip: boolean;
   dedicatedHost: boolean;
+  language: AppLanguage;
+  deckLocale: DeckLocale;
 }
 
 export interface GameState {

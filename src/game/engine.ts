@@ -1,8 +1,8 @@
-import { UK_CARDS } from '../data/cards';
+import { ALL_CARDS, getDeckForLocale } from '../data/decks';
 import type { GameSettings, GameState, MonikersCard, Player, TeamId } from '../types';
 
 export const CARD_MAP: Record<string, MonikersCard> = Object.fromEntries(
-  UK_CARDS.map((card) => [card.id, card]),
+  ALL_CARDS.map((card) => [card.id, card]),
 );
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   quickDeckSize: 36,
   allowSkip: true,
   dedicatedHost: false,
+  language: 'en',
+  deckLocale: 'en-GB',
 };
 
 export function shuffle<T>(items: readonly T[]): T[] {
@@ -221,7 +223,8 @@ export function startGameFromLobby(state: GameState): GameState {
   const playersList = Object.values(state.players);
   if (playersList.length === 0) return state;
 
-  const shuffledAll = shuffle(UK_CARDS.map((c) => c.id));
+  const localeDeck = getDeckForLocale(state.settings.deckLocale);
+  const shuffledAll = shuffle(localeDeck.map((c) => c.id));
 
   if (!state.settings.useDrafting) {
     const deckSize = Math.min(state.settings.quickDeckSize, shuffledAll.length);
