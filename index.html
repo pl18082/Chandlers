@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>UK Monikers — Party Game</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Crect x='14' y='10' width='36' height='44' rx='6' fill='%23fffdf7' stroke='%23e11d48' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='system-ui' font-weight='800' font-size='24' fill='%230f172a'%3EUK%3C/text%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <dialog id="rules-dialog" closedby="any" aria-labelledby="rules-title">
+      <div class="dialog-inner">
+        <div class="dialog-header">
+          <h1 id="rules-title">How to Play UK Monikers</h1>
+          <form method="dialog">
+            <button class="icon-btn" value="close" aria-label="Close rules">✕</button>
+          </form>
+        </div>
+        <div class="dialog-body">
+          <p>Two teams compete over <strong>three rounds</strong> using the <strong>same pile of cards</strong>:</p>
+          <ol class="rules-list">
+            <li>
+              <strong>Round 1 — Anything Goes:</strong>
+              Describe the card any way you like. You can’t say the name itself, any part of it, or “rhymes with…”.
+            </li>
+            <li>
+              <strong>Round 2 — One Word Only:</strong>
+              The same cards are reshuffled! You may say <strong>only one word</strong> per card. No extra words, no actions, no sounds.
+            </li>
+            <li>
+              <strong>Round 3 — Charades:</strong>
+              The same cards are reshuffled again! <strong>Actions only</strong> — no words, no mouthing, no sound effects.
+            </li>
+          </ol>
+          <p class="rules-note">
+            Each turn lasts 60 seconds. If your team gets stuck, tap <strong>Skip</strong> to send the card to the bottom of the pile.
+          </p>
+        </div>
+        <form method="dialog" class="dialog-actions">
+          <button class="btn btn-primary" value="ok" autofocus>Got it</button>
+        </form>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

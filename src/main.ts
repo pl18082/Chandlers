@@ -1,0 +1,999 @@
+import './style.css';
+import QRCode from 'qrcode';
+import {
+  CARD_MAP,
+  addOrReconnectPlayer,
+  advanceAfterTurnReview,
+  advanceToNextRound,
+  beginRoundPlay,
+  createInitialState,
+  endTurn,
+  generateRoomCode,
+  markCardGuessed,
+  markCardSkipped,
+  resetToLobby,
+  startGameFromLobby,
+  startTurn,
+  submitPlayerDraft,
+  switchPlayerTeam,
+  toggleTurnLogGuessed,
+  updateSettings,
+} from './game/engine';
+import type { ClientMessage, GameState } from './types';
+import { connectToRoom, type RoomConnection } from './utils/network';
+import {
+  isMuted,
+  playBuzzer,
+  playGotIt,
+  playRoundFanfare,
+  playSkip,
+  playTick,
+  setMuted,
+  unlockAudio,
+} from './utils/sound';
+
+const PLAYER_ID_KEY = 'uk_monikers_player_id';
+const PLAYER_NAME_KEY = 'uk_monikers_player_name';
+
+function getOrCreatePlayerId(): string {
+  const existing = localStorage.getItem(PLAYER_ID_KEY);
+  if (existing) return existing;
+  const fresh = crypto.randomUUID ? crypto.randomUUID() : `p-${Math.random().toString(36).slice(2, 10)}`;
+  localStorage.setItem(PLAYER_ID_KEY, fresh);
+  return fresh;
+}
+
+const myPlayerId = getOrCreatePlayerId();
+let myName = localStorage.getItem(PLAYER_NAME_KEY) || '';
+let mode: 'home' | 'multiplayer' | 'passplay' = 'home';
+let isHost = false;
+let connection: RoomConnection | null = null;
+let gameState: GameState | null = null;
+let localDraftSelection = new Set<string>();
+let qrDataUrl = '';
+let qrRoomCode = '';
+let statusError = '';
+let timerInterval: number | null = null;
+let lastTickSecond = -1;
+
+const appEl = document.getElementById('app')!;
+const rulesDialog = document.getElementById('rules-dialog') as HTMLDialogElement;
+
+// Safari fallback for <dialog closedby="any"> per Modern Web Guidance
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e: PointerEvent, dialog: HTMLDialogElement): boolean => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  rulesDialog.addEventListener('pointerdown', (e) => {
+    pressedOutside = outside(e, rulesDialog);
+  });
+  rulesDialog.addEventListener('pointerup', (e) => {
+    if (pressedOutside && outside(e, rulesDialog)) rulesDialog.close();
+  });
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function getRoundInfo(round: 1 | 2 | 3): { title: string; rule: string } {
+  if (round === 1) {
+    return {
+      title: 'Round 1: Anything Goes',
+      rule: 'Say anything except the name on the card (or "rhymes with").',
+    };
+  }
+  if (round === 2) {
+    return {
+      title: 'Round 2: One Word',
+      rule: 'Say only ONE word per card. No extra words, no actions, no sounds.',
+    };
+  }
+  return {
+    title: 'Round 3: Charades',
+    rule: 'Actions only! No speaking, mouthing words, or sound effects.',
+  };
+}
+
+function updateAndBroadcast(next: GameState): void {
+  gameState = next;
+  if (mode === 'multiplayer' && isHost && connection) {
+    connection.broadcastState({ type: 'state', state: next });
+  }
+  ensureTimerLoop();
+  render();
+}
+
+function sendClientAction(msg: ClientMessage): void {
+  if (mode === 'passplay' && gameState) {
+    handleClientMessageOnHost(msg);
+    return;
+  }
+  if (isHost && gameState) {
+    handleClientMessageOnHost(msg);
+    return;
+  }
+  connection?.sendToHost(msg);
+}
+
+function handleClientMessageOnHost(msg: ClientMessage): void {
+  if (!gameState) return;
+  switch (msg.type) {
+    case 'join':
+      updateAndBroadcast(addOrReconnectPlayer(gameState, msg.playerId, msg.name, msg.preferredTeam));
+      break;
+    case 'sync_request':
+      if (connection && isHost) {
+        connection.broadcastState({ type: 'state', state: gameState });
+      }
+      break;
+    case 'switch_team':
+      updateAndBroadcast(switchPlayerTeam(gameState, msg.playerId, msg.team));
+      break;
+    case 'submit_draft':
+      updateAndBroadcast(submitPlayerDraft(gameState, msg.playerId, msg.keptCardIds));
+      break;
+    case 'start_turn':
+      if (gameState.activePlayerId === msg.playerId || mode === 'passplay') {
+        playRoundFanfare();
+        updateAndBroadcast(startTurn(gameState));
+      }
+      break;
+    case 'card_guessed':
+      if (gameState.activePlayerId === msg.playerId || mode === 'passplay') {
+        playGotIt();
+        updateAndBroadcast(markCardGuessed(gameState, msg.cardId));
+      }
+      break;
+    case 'card_skipped':
+      if (gameState.activePlayerId === msg.playerId || mode === 'passplay') {
+        playSkip();
+        updateAndBroadcast(markCardSkipped(gameState, msg.cardId));
+      }
+      break;
+    case 'end_turn_early':
+      if (gameState.activePlayerId === msg.playerId || mode === 'passplay') {
+        playBuzzer();
+        updateAndBroadcast(endTurn(gameState));
+      }
+      break;
+  }
+}
+
+function ensureTimerLoop(): void {
+  if (timerInterval !== null) {
+    window.clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  if (!gameState || gameState.phase !== 'turn_active' || !gameState.turnEndsAt) {
+    lastTickSecond = -1;
+    return;
+  }
+
+  timerInterval = window.setInterval(() => {
+    if (!gameState || gameState.phase !== 'turn_active' || !gameState.turnEndsAt) {
+      if (timerInterval !== null) window.clearInterval(timerInterval);
+      timerInterval = null;
+      return;
+    }
+
+    const msLeft = Math.max(0, gameState.turnEndsAt - Date.now());
+    const secLeft = Math.ceil(msLeft / 1000);
+
+    if (secLeft !== lastTickSecond) {
+      lastTickSecond = secLeft;
+      if (secLeft > 0 && secLeft <= 5 && (isHost || gameState.activePlayerId === myPlayerId)) {
+        playTick();
+      }
+    }
+
+    const timerEl = document.getElementById('turn-timer-num');
+    const barEl = document.getElementById('turn-timer-bar');
+    if (timerEl) {
+      timerEl.textContent = `${secLeft}s`;
+      timerEl.classList.toggle('urgent', secLeft <= 10);
+    }
+    if (barEl) {
+      const pct = Math.max(0, Math.min(100, (msLeft / (gameState.settings.turnSeconds * 1000)) * 100));
+      barEl.style.width = `${pct}%`;
+    }
+
+    if (msLeft <= 0 && (isHost || mode === 'passplay')) {
+      playBuzzer();
+      updateAndBroadcast(endTurn(gameState));
+    }
+  }, 150);
+}
+
+async function ensureQrCode(roomCode: string): Promise<void> {
+  if (qrRoomCode === roomCode && qrDataUrl) return;
+  qrRoomCode = roomCode;
+  const joinUrl = new URL(window.location.href);
+  joinUrl.searchParams.set('room', roomCode);
+  try {
+    qrDataUrl = await QRCode.toDataURL(joinUrl.toString(), {
+      width: 240,
+      margin: 1,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    });
+    if (gameState?.phase === 'lobby') render();
+  } catch {
+    qrDataUrl = '';
+  }
+}
+
+function hostRoom(playerName: string): void {
+  unlockAudio();
+  statusError = '';
+  myName = playerName.trim() || 'Host';
+  localStorage.setItem(PLAYER_NAME_KEY, myName);
+
+  const code = generateRoomCode();
+  mode = 'multiplayer';
+  isHost = true;
+  localDraftSelection.clear();
+  gameState = createInitialState(code, myPlayerId, myName);
+
+  connection?.leave();
+  connection = connectToRoom(code, true, {
+    onClientMessage: (msg) => {
+      handleClientMessageOnHost(msg);
+    },
+    onPeerJoin: (peerId) => {
+      if (gameState) {
+        connection?.sendToPeer({ type: 'state', state: gameState }, peerId);
+      }
+    },
+  });
+
+  const url = new URL(window.location.href);
+  url.searchParams.set('room', code);
+  window.history.replaceState({}, '', url.toString());
+
+  void ensureQrCode(code);
+  render();
+}
+
+function joinRoomAsClient(roomCode: string, playerName: string): void {
+  unlockAudio();
+  const cleanCode = roomCode.trim().toUpperCase();
+  if (cleanCode.length < 3) {
+    statusError = 'Please enter a valid room code.';
+    render();
+    return;
+  }
+
+  statusError = '';
+  myName = playerName.trim() || 'Player';
+  localStorage.setItem(PLAYER_NAME_KEY, myName);
+
+  mode = 'multiplayer';
+  isHost = false;
+  localDraftSelection.clear();
+  gameState = null;
+
+  connection?.leave();
+  connection = connectToRoom(cleanCode, false, {
+    onHostMessage: (msg) => {
+      if (msg.type === 'state') {
+        const prevPhase = gameState?.phase;
+        gameState = msg.state;
+        if (prevPhase !== gameState.phase && gameState.phase === 'drafting') {
+          localDraftSelection.clear();
+        }
+        ensureTimerLoop();
+        render();
+      }
+    },
+    onPeerJoin: () => {
+      connection?.sendToHost({ type: 'join', playerId: myPlayerId, name: myName });
+    },
+  });
+
+  // Also send join after a brief delay in case peer already connected
+  window.setTimeout(() => {
+    connection?.sendToHost({ type: 'join', playerId: myPlayerId, name: myName });
+  }, 600);
+
+  render();
+}
+
+function startPassAndPlay(): void {
+  unlockAudio();
+  statusError = '';
+  mode = 'passplay';
+  isHost = true;
+  connection?.leave();
+  connection = null;
+
+  let state = createInitialState('LOCAL', myPlayerId, 'Player 1');
+  state = addOrReconnectPlayer(state, 'local-b', 'Player 2', 'B');
+  state = updateSettings(state, { useDrafting: false });
+  gameState = state;
+  render();
+}
+
+function leaveGame(): void {
+  connection?.leave();
+  connection = null;
+  gameState = null;
+  mode = 'home';
+  isHost = false;
+  localDraftSelection.clear();
+  if (timerInterval !== null) {
+    window.clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.delete('room');
+  window.history.replaceState({}, '', url.toString());
+  render();
+}
+
+// Re-sync when mobile browser wakes from sleep / tab switch
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && mode === 'multiplayer' && !isHost && connection) {
+    connection.sendToHost({ type: 'sync_request', playerId: myPlayerId });
+  }
+});
+
+function renderTopBar(): string {
+  const roomBadge = gameState ? `Room ${escapeHtml(gameState.roomCode)}` : 'UK Edition';
+  return `
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">UK</div>
+        <div>
+          <h1 class="brand-title">UK Monikers</h1>
+          <p class="brand-sub">${roomBadge}</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost" data-action="toggle-mute" aria-label="Toggle sound">
+          ${isMuted() ? '🔇 Muted' : '🔊 Sound'}
+        </button>
+        <button type="button" class="btn btn-ghost" data-action="open-rules">Rules</button>
+        ${gameState ? '<button type="button" class="btn btn-ghost" data-action="leave-game">Exit</button>' : ''}
+      </div>
+    </header>
+  `;
+}
+
+function renderScoreboard(state: GameState): string {
+  const roundLabel = `Round ${state.round}/3`;
+  return `
+    <section class="scoreboard" aria-label="Scoreboard">
+      <div class="score-pill team-a ${state.activeTeam === 'A' ? 'active-turn' : ''}">
+        <span class="score-team-name">${escapeHtml(state.settings.teamAName)}</span>
+        <span class="score-num">${state.scores.A}</span>
+      </div>
+      <div class="round-badge">
+        <strong>${roundLabel}</strong>
+        <span>${state.bowl.length} left</span>
+      </div>
+      <div class="score-pill team-b ${state.activeTeam === 'B' ? 'active-turn' : ''}">
+        <span class="score-team-name">${escapeHtml(state.settings.teamBName)}</span>
+        <span class="score-num">${state.scores.B}</span>
+      </div>
+    </section>
+  `;
+}
+
+function renderHome(): string {
+  const urlRoom = new URLSearchParams(window.location.search).get('room') || '';
+  return `
+    ${renderTopBar()}
+    ${statusError ? `<div class="error-banner">${escapeHtml(statusError)}</div>` : ''}
+    <section class="panel">
+      <div class="stack">
+        <h2 style="margin:0;">Play together on Android &amp; iOS</h2>
+        <p class="muted" style="margin:0;">
+          Host on an iPad or phone, then let everyone scan the QR code or enter the 4-letter room code. No accounts required.
+        </p>
+      </div>
+      <div class="field">
+        <label for="player-name-input">Your Name</label>
+        <input id="player-name-input" class="input" type="text" maxlength="20" placeholder="e.g. Jamie" value="${escapeHtml(myName)}" />
+      </div>
+      <div class="split">
+        <div class="panel" style="padding:14px; background:var(--bg);">
+          <strong>Start a New Room</strong>
+          <span class="muted">Best on an iPad or the host's phone.</span>
+          <button type="button" class="btn btn-primary btn-full" data-action="host-room">Host Game</button>
+        </div>
+        <div class="panel" style="padding:14px; background:var(--bg);">
+          <strong>Join a Room</strong>
+          <input id="room-code-input" class="input input-code" type="text" maxlength="6" placeholder="BREW" value="${escapeHtml(urlRoom)}" />
+          <button type="button" class="btn btn-secondary btn-full" data-action="join-room">Join Game</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>Playing on one device?</strong>
+          <div class="muted">Pass a single iPad or phone around the room.</div>
+        </div>
+        <button type="button" class="btn btn-secondary" data-action="pass-play">Pass &amp; Play</button>
+      </div>
+    </section>
+  `;
+}
+
+function renderConnecting(): string {
+  const code = connection?.roomCode || '';
+  return `
+    ${renderTopBar()}
+    <section class="panel" style="text-align:center; padding:32px 18px;">
+      <h2 style="margin:0;">Connecting to room ${escapeHtml(code)}…</h2>
+      <p class="muted">Finding the host over WebRTC. Make sure the host still has the room open.</p>
+      <div class="row" style="justify-content:center;">
+        <button type="button" class="btn btn-secondary" data-action="retry-join">Retry</button>
+        <button type="button" class="btn btn-ghost" data-action="leave-game">Back</button>
+      </div>
+    </section>
+  `;
+}
+
+function renderLobby(state: GameState): string {
+  const players = Object.values(state.players);
+  const teamA = players.filter((p) => p.team === 'A');
+  const teamB = players.filter((p) => p.team === 'B');
+  const me = state.players[myPlayerId];
+
+  if (mode === 'multiplayer' && isHost) {
+    void ensureQrCode(state.roomCode);
+  }
+
+  return `
+    ${renderTopBar()}
+    ${
+      mode === 'multiplayer'
+        ? `<section class="room-hero">
+            <div class="stack" style="gap:6px;">
+              <span class="muted">Room Code</span>
+              <div class="room-code-big">${escapeHtml(state.roomCode)}</div>
+              <button type="button" class="btn btn-ghost" data-action="copy-link">Copy Invite Link</button>
+            </div>
+            ${qrDataUrl ? `<div class="qr-box"><img src="${qrDataUrl}" alt="QR code to join room ${escapeHtml(state.roomCode)}" /></div>` : ''}
+          </section>`
+        : ''
+    }
+
+    <section class="panel">
+      <div class="split">
+        <div class="team-card team-a">
+          <div class="row" style="justify-content:space-between;">
+            <strong>${escapeHtml(state.settings.teamAName)} (${teamA.length})</strong>
+            ${
+              me && me.team !== 'A' && mode === 'multiplayer'
+                ? '<button type="button" class="btn btn-ghost" data-action="join-team-a">Join</button>'
+                : ''
+            }
+          </div>
+          <div class="player-chips">
+            ${teamA.map((p) => `<span class="chip ${p.id === myPlayerId ? 'is-me' : ''}">${escapeHtml(p.name)}${p.isHost ? ' ★' : ''}</span>`).join('') || '<span class="muted">No players yet</span>'}
+          </div>
+        </div>
+
+        <div class="team-card team-b">
+          <div class="row" style="justify-content:space-between;">
+            <strong>${escapeHtml(state.settings.teamBName)} (${teamB.length})</strong>
+            ${
+              me && me.team !== 'B' && mode === 'multiplayer'
+                ? '<button type="button" class="btn btn-ghost" data-action="join-team-b">Join</button>'
+                : ''
+            }
+          </div>
+          <div class="player-chips">
+            ${teamB.map((p) => `<span class="chip ${p.id === myPlayerId ? 'is-me' : ''}">${escapeHtml(p.name)}${p.isHost ? ' ★' : ''}</span>`).join('') || '<span class="muted">No players yet</span>'}
+          </div>
+        </div>
+      </div>
+
+      ${
+        isHost
+          ? `
+            <div class="split">
+              <div class="field">
+                <label for="team-a-name">Team A Name</label>
+                <input id="team-a-name" class="input" type="text" maxlength="16" value="${escapeHtml(state.settings.teamAName)}" />
+              </div>
+              <div class="field">
+                <label for="team-b-name">Team B Name</label>
+                <input id="team-b-name" class="input" type="text" maxlength="16" value="${escapeHtml(state.settings.teamBName)}" />
+              </div>
+            </div>
+            <div class="split">
+              <div class="field">
+                <label for="turn-seconds">Turn Timer</label>
+                <select id="turn-seconds" class="input">
+                  <option value="45" ${state.settings.turnSeconds === 45 ? 'selected' : ''}>45 seconds</option>
+                  <option value="60" ${state.settings.turnSeconds === 60 ? 'selected' : ''}>60 seconds (Classic)</option>
+                  <option value="90" ${state.settings.turnSeconds === 90 ? 'selected' : ''}>90 seconds</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="deck-mode">Deck Setup</label>
+                <select id="deck-mode" class="input">
+                  <option value="draft" ${state.settings.useDrafting ? 'selected' : ''}>Draft ${state.settings.cardsPerPlayer} cards per player</option>
+                  <option value="quick30" ${!state.settings.useDrafting && state.settings.quickDeckSize === 30 ? 'selected' : ''}>Quick Start (30 random UK cards)</option>
+                  <option value="quick45" ${!state.settings.useDrafting && state.settings.quickDeckSize === 45 ? 'selected' : ''}>Quick Start (45 random UK cards)</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-full" data-action="start-game">
+              ${state.settings.useDrafting ? 'Deal Cards to Players' : 'Start Round 1'}
+            </button>
+          `
+          : `<p class="muted" style="text-align:center; margin:0;">Waiting for the host to start the game…</p>`
+      }
+    </section>
+  `;
+}
+
+function renderDrafting(state: GameState): string {
+  const me = state.players[myPlayerId];
+  if (!me) return renderConnecting();
+  const target = Math.min(state.settings.cardsPerPlayer, me.draftHand.length);
+  const doneCount = Object.values(state.players).filter((p) => p.draftDone).length;
+  const totalCount = Object.values(state.players).length;
+
+  if (me.draftDone) {
+    return `
+      ${renderTopBar()}
+      <section class="panel" style="text-align:center;">
+        <h2 style="margin:0;">Cards Locked In!</h2>
+        <p class="muted">Waiting for everyone else to finish picking (${doneCount}/${totalCount} ready)…</p>
+        ${
+          isHost
+            ? `<button type="button" class="btn btn-secondary" data-action="force-start-round">Start Now With Ready Cards</button>`
+            : ''
+        }
+      </section>
+    `;
+  }
+
+  return `
+    ${renderTopBar()}
+    <section class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">Pick ${target} Cards</h2>
+          <p class="muted" style="margin:0;">Choose the funniest or best cards to put into the shared bowl.</p>
+        </div>
+        <span class="points-pill">${localDraftSelection.size} / ${target}</span>
+      </div>
+
+      <div class="draft-grid">
+        ${me.draftHand
+          .map((id) => {
+            const c = CARD_MAP[id];
+            if (!c) return '';
+            const selected = localDraftSelection.has(id);
+            return `
+              <button type="button" class="draft-card ${selected ? 'selected' : ''}" data-action="toggle-draft" data-card-id="${id}">
+                <div class="card-meta">
+                  <span>${escapeHtml(c.category)}</span>
+                  <span class="points-pill">${c.points} pt${c.points > 1 ? 's' : ''}</span>
+                </div>
+                <strong style="font-size:1.05rem;">${escapeHtml(c.name)}</strong>
+                <span style="font-size:0.85rem; color:var(--card-muted);">${escapeHtml(c.blurb)}</span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+
+      <button
+        type="button"
+        class="btn btn-success btn-full"
+        data-action="submit-draft"
+        ${localDraftSelection.size !== target ? 'disabled' : ''}
+      >
+        Put ${target} Cards in the Bowl
+      </button>
+    </section>
+  `;
+}
+
+function renderRoundIntro(state: GameState): string {
+  const info = getRoundInfo(state.round);
+  const activePlayer = state.activePlayerId ? state.players[state.activePlayerId] : null;
+  const teamName = state.activeTeam === 'A' ? state.settings.teamAName : state.settings.teamBName;
+
+  return `
+    ${renderTopBar()}
+    ${renderScoreboard(state)}
+    <section class="panel" style="text-align:center;">
+      <h2 style="margin:0; font-size:1.6rem;">${escapeHtml(info.title)}</h2>
+      <p style="font-size:1.05rem; margin:0;">${escapeHtml(info.rule)}</p>
+      <p class="muted" style="margin:0;">${state.bowl.length} cards in the bowl · First up: <strong>${escapeHtml(activePlayer?.name || 'Team')}</strong> (${escapeHtml(teamName)})</p>
+      ${
+        isHost
+          ? `<button type="button" class="btn btn-primary btn-full" data-action="begin-round">Let's Go</button>`
+          : `<p class="muted">Waiting for host to begin the round…</p>`
+      }
+    </section>
+  `;
+}
+
+function renderTurnReady(state: GameState): string {
+  const activePlayer = state.activePlayerId ? state.players[state.activePlayerId] : null;
+  const teamName = state.activeTeam === 'A' ? state.settings.teamAName : state.settings.teamBName;
+  const isMyTurn = mode === 'passplay' || state.activePlayerId === myPlayerId;
+  const info = getRoundInfo(state.round);
+
+  return `
+    ${renderTopBar()}
+    ${renderScoreboard(state)}
+    <section class="panel" style="text-align:center;">
+      <span class="muted">${escapeHtml(info.title)}</span>
+      <h2 style="margin:0; font-size:1.65rem;">
+        ${isMyTurn ? "It's Your Turn!" : `${escapeHtml(activePlayer?.name || 'Next Player')}'s Turn`}
+      </h2>
+      <p class="muted" style="margin:0;">Team <strong>${escapeHtml(teamName)}</strong> · ${state.settings.turnSeconds}s on the clock</p>
+      ${
+        isMyTurn
+          ? `<button type="button" class="btn btn-primary btn-full" data-action="start-turn">Start Turn</button>`
+          : `<p class="muted">Get ready to guess if you're on ${escapeHtml(teamName)}!</p>`
+      }
+    </section>
+  `;
+}
+
+function renderTurnActive(state: GameState): string {
+  const activePlayer = state.activePlayerId ? state.players[state.activePlayerId] : null;
+  const teamName = state.activeTeam === 'A' ? state.settings.teamAName : state.settings.teamBName;
+  const isMyTurn = mode === 'passplay' || state.activePlayerId === myPlayerId;
+  const msLeft = state.turnEndsAt ? Math.max(0, state.turnEndsAt - Date.now()) : 0;
+  const secLeft = Math.ceil(msLeft / 1000);
+  const pct = Math.max(0, Math.min(100, (msLeft / (state.settings.turnSeconds * 1000)) * 100));
+  const card = state.currentCardId ? CARD_MAP[state.currentCardId] : null;
+
+  return `
+    ${renderTopBar()}
+    ${renderScoreboard(state)}
+    <section class="panel">
+      <div id="turn-timer-num" class="timer-big ${secLeft <= 10 ? 'urgent' : ''}">${secLeft}s</div>
+      <div class="timer-bar-wrap">
+        <div id="turn-timer-bar" class="timer-bar" style="width:${pct}%"></div>
+      </div>
+
+      ${
+        isMyTurn && card
+          ? `
+            <div class="moniker-card">
+              <div class="card-meta">
+                <span>${escapeHtml(card.category)}</span>
+                <span class="points-pill">${card.points} pt${card.points > 1 ? 's' : ''}</span>
+              </div>
+              <div class="card-title">${escapeHtml(card.name)}</div>
+              <p class="card-blurb">${escapeHtml(card.blurb)}</p>
+            </div>
+            <div class="turn-actions">
+              <button type="button" class="btn btn-secondary" data-action="skip-card" data-card-id="${card.id}">Skip</button>
+              <button type="button" class="btn btn-success" data-action="got-card" data-card-id="${card.id}">Got It!</button>
+            </div>
+          `
+          : `
+            <div class="panel" style="background:var(--bg); text-align:center; padding:28px 16px;">
+              <h2 style="margin:0;">${escapeHtml(activePlayer?.name || 'Player')} is giving clues!</h2>
+              <p class="muted" style="margin:0;">Team ${escapeHtml(teamName)} — shout out your guesses!</p>
+              <p class="muted" style="margin:0;">Guessed so far this turn: <strong>${state.turnLog.filter((i) => i.guessed).length}</strong></p>
+            </div>
+          `
+      }
+      ${
+        isHost && !isMyTurn
+          ? `<button type="button" class="btn btn-ghost" data-action="end-turn-early">End Turn Early</button>`
+          : ''
+      }
+    </section>
+  `;
+}
+
+function renderTurnReview(state: GameState): string {
+  const activePlayer = state.activePlayerId ? state.players[state.activePlayerId] : null;
+  const guessedCount = state.turnLog.filter((i) => i.guessed).length;
+  const canEdit = isHost || mode === 'passplay';
+
+  return `
+    ${renderTopBar()}
+    ${renderScoreboard(state)}
+    <section class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">Turn Complete!</h2>
+          <p class="muted" style="margin:0;">${escapeHtml(activePlayer?.name || 'Player')} got ${guessedCount} card${guessedCount === 1 ? '' : 's'}.</p>
+        </div>
+      </div>
+
+      ${
+        state.turnLog.length > 0
+          ? `<div class="review-list">
+              ${state.turnLog
+                .map((item, idx) => {
+                  const card = CARD_MAP[item.cardId];
+                  if (!card) return '';
+                  return `
+                    <div class="review-item">
+                      <div>
+                        <strong>${escapeHtml(card.name)}</strong>
+                        <div class="muted" style="font-size:0.8rem;">${card.points} pt${card.points > 1 ? 's' : ''}</div>
+                      </div>
+                      <div class="row">
+                        <span class="status-tag ${item.guessed ? 'guessed' : 'skipped'}">${item.guessed ? 'Guessed' : 'Skipped'}</span>
+                        ${
+                          canEdit
+                            ? `<button type="button" class="btn btn-ghost" data-action="toggle-log" data-index="${idx}">Flip</button>`
+                            : ''
+                        }
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`
+          : `<p class="muted" style="margin:0;">No cards were scored this turn.</p>`
+      }
+
+      ${
+        canEdit
+          ? `<button type="button" class="btn btn-primary btn-full" data-action="next-turn">${state.bowl.length === 0 ? 'Finish Round' : 'Next Turn'}</button>`
+          : `<p class="muted" style="text-align:center; margin:0;">Waiting for host to continue…</p>`
+      }
+    </section>
+  `;
+}
+
+function renderRoundOver(state: GameState): string {
+  return `
+    ${renderTopBar()}
+    ${renderScoreboard(state)}
+    <section class="panel" style="text-align:center;">
+      <h2 style="margin:0; font-size:1.6rem;">End of Round ${state.round}!</h2>
+      <p class="muted" style="margin:0;">All ${state.masterDeck.length} cards were guessed. Time to reshuffle the exact same cards for Round ${state.round + 1}.</p>
+      ${
+        isHost
+          ? `<button type="button" class="btn btn-primary btn-full" data-action="next-round">Continue to Round ${state.round + 1}</button>`
+          : `<p class="muted">Waiting for host to start Round ${state.round + 1}…</p>`
+      }
+    </section>
+  `;
+}
+
+function renderGameOver(state: GameState): string {
+  const { A, B } = state.scores;
+  const winner =
+    A === B
+      ? "It's a Draw!"
+      : A > B
+        ? `${state.settings.teamAName} Win!`
+        : `${state.settings.teamBName} Win!`;
+
+  return `
+    ${renderTopBar()}
+    ${renderScoreboard(state)}
+    <section class="panel" style="text-align:center;">
+      <h2 style="margin:0; font-size:1.9rem;">🏆 ${escapeHtml(winner)}</h2>
+      <p class="muted" style="margin:0;">
+        Final Score: ${escapeHtml(state.settings.teamAName)} ${A} — ${B} ${escapeHtml(state.settings.teamBName)}
+      </p>
+      ${
+        isHost
+          ? `<button type="button" class="btn btn-primary btn-full" data-action="play-again">Play Again (New Cards)</button>`
+          : `<p class="muted">Waiting for host to start a new game…</p>`
+      }
+    </section>
+  `;
+}
+
+function render(): void {
+  if (mode === 'home') {
+    appEl.innerHTML = renderHome();
+    return;
+  }
+  if (!gameState) {
+    appEl.innerHTML = renderConnecting();
+    return;
+  }
+
+  switch (gameState.phase) {
+    case 'lobby':
+      appEl.innerHTML = renderLobby(gameState);
+      break;
+    case 'drafting':
+      appEl.innerHTML = renderDrafting(gameState);
+      break;
+    case 'round_intro':
+      appEl.innerHTML = renderRoundIntro(gameState);
+      break;
+    case 'turn_ready':
+      appEl.innerHTML = renderTurnReady(gameState);
+      break;
+    case 'turn_active':
+      appEl.innerHTML = renderTurnActive(gameState);
+      break;
+    case 'turn_review':
+      appEl.innerHTML = renderTurnReview(gameState);
+      break;
+    case 'round_over':
+      appEl.innerHTML = renderRoundOver(gameState);
+      break;
+    case 'game_over':
+      appEl.innerHTML = renderGameOver(gameState);
+      break;
+  }
+}
+
+// Delegated click & input handlers
+appEl.addEventListener('click', (e) => {
+  const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+  if (!target) return;
+  const action = target.dataset.action;
+  unlockAudio();
+
+  switch (action) {
+    case 'open-rules':
+      rulesDialog.showModal();
+      break;
+    case 'toggle-mute':
+      setMuted(!isMuted());
+      render();
+      break;
+    case 'leave-game':
+      leaveGame();
+      break;
+    case 'host-room': {
+      const nameInput = document.getElementById('player-name-input') as HTMLInputElement | null;
+      hostRoom(nameInput?.value || 'Host');
+      break;
+    }
+    case 'join-room': {
+      const nameInput = document.getElementById('player-name-input') as HTMLInputElement | null;
+      const codeInput = document.getElementById('room-code-input') as HTMLInputElement | null;
+      joinRoomAsClient(codeInput?.value || '', nameInput?.value || 'Player');
+      break;
+    }
+    case 'retry-join':
+      if (connection) {
+        connection.sendToHost({ type: 'join', playerId: myPlayerId, name: myName });
+      }
+      break;
+    case 'pass-play':
+      startPassAndPlay();
+      break;
+    case 'copy-link':
+      if (gameState) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', gameState.roomCode);
+        void navigator.clipboard?.writeText(url.toString());
+        target.textContent = 'Copied!';
+        window.setTimeout(() => {
+          target.textContent = 'Copy Invite Link';
+        }, 1500);
+      }
+      break;
+    case 'join-team-a':
+      sendClientAction({ type: 'switch_team', playerId: myPlayerId, team: 'A' });
+      break;
+    case 'join-team-b':
+      sendClientAction({ type: 'switch_team', playerId: myPlayerId, team: 'B' });
+      break;
+    case 'start-game':
+      if (gameState && isHost) {
+        updateAndBroadcast(startGameFromLobby(gameState));
+      }
+      break;
+    case 'toggle-draft': {
+      const cardId = target.dataset.cardId;
+      if (!cardId || !gameState) return;
+      const limit = gameState.settings.cardsPerPlayer;
+      if (localDraftSelection.has(cardId)) {
+        localDraftSelection.delete(cardId);
+      } else if (localDraftSelection.size < limit) {
+        localDraftSelection.add(cardId);
+      }
+      render();
+      break;
+    }
+    case 'submit-draft':
+      sendClientAction({
+        type: 'submit_draft',
+        playerId: myPlayerId,
+        keptCardIds: Array.from(localDraftSelection),
+      });
+      break;
+    case 'force-start-round':
+      if (gameState && isHost) {
+        const readyCards = Array.from(
+          new Set(
+            Object.values(gameState.players)
+              .filter((p) => p.draftDone)
+              .flatMap((p) => p.draftKept),
+          ),
+        );
+        if (readyCards.length > 0) {
+          const next = startGameFromLobby(
+            updateSettings(gameState, { useDrafting: false, quickDeckSize: readyCards.length }),
+          );
+          updateAndBroadcast({ ...next, masterDeck: readyCards, bowl: [...readyCards] });
+        }
+      }
+      break;
+    case 'begin-round':
+      if (gameState && isHost) {
+        updateAndBroadcast(beginRoundPlay(gameState));
+      }
+      break;
+    case 'start-turn':
+      sendClientAction({ type: 'start_turn', playerId: myPlayerId });
+      break;
+    case 'got-card': {
+      const cardId = target.dataset.cardId;
+      if (cardId) sendClientAction({ type: 'card_guessed', playerId: myPlayerId, cardId });
+      break;
+    }
+    case 'skip-card': {
+      const cardId = target.dataset.cardId;
+      if (cardId) sendClientAction({ type: 'card_skipped', playerId: myPlayerId, cardId });
+      break;
+    }
+    case 'end-turn-early':
+      sendClientAction({ type: 'end_turn_early', playerId: myPlayerId });
+      break;
+    case 'toggle-log': {
+      const idx = Number(target.dataset.index);
+      if (gameState && (isHost || mode === 'passplay') && !Number.isNaN(idx)) {
+        updateAndBroadcast(toggleTurnLogGuessed(gameState, idx));
+      }
+      break;
+    }
+    case 'next-turn':
+      if (gameState && (isHost || mode === 'passplay')) {
+        updateAndBroadcast(advanceAfterTurnReview(gameState));
+      }
+      break;
+    case 'next-round':
+      if (gameState && isHost) {
+        updateAndBroadcast(advanceToNextRound(gameState));
+      }
+      break;
+    case 'play-again':
+      if (gameState && isHost) {
+        updateAndBroadcast(resetToLobby(gameState));
+      }
+      break;
+  }
+});
+
+appEl.addEventListener('change', (e) => {
+  if (!gameState || !isHost) return;
+  const el = e.target as HTMLInputElement | HTMLSelectElement;
+  if (el.id === 'team-a-name') {
+    updateAndBroadcast(updateSettings(gameState, { teamAName: el.value.trim() || 'Tea' }));
+  } else if (el.id === 'team-b-name') {
+    updateAndBroadcast(updateSettings(gameState, { teamBName: el.value.trim() || 'Biscuits' }));
+  } else if (el.id === 'turn-seconds') {
+    updateAndBroadcast(updateSettings(gameState, { turnSeconds: Number(el.value) || 60 }));
+  } else if (el.id === 'deck-mode') {
+    if (el.value === 'draft') {
+      updateAndBroadcast(updateSettings(gameState, { useDrafting: true }));
+    } else if (el.value === 'quick30') {
+      updateAndBroadcast(updateSettings(gameState, { useDrafting: false, quickDeckSize: 30 }));
+    } else if (el.value === 'quick45') {
+      updateAndBroadcast(updateSettings(gameState, { useDrafting: false, quickDeckSize: 45 }));
+    }
+  }
+});
+
+render();
