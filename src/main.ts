@@ -399,7 +399,7 @@ function renderScoreboard(state: GameState): string {
       </div>
       <div class="round-badge">
         <strong>${roundLabel}</strong>
-        <span>${state.bowl.length} left</span>
+        <span>${state.bowl.length} card${state.bowl.length === 1 ? '' : 's'} left</span>
       </div>
       <div class="score-pill team-b ${state.activeTeam === 'B' ? 'active-turn' : ''}">
         <span class="score-team-name">${escapeHtml(state.settings.teamBName)}</span>
@@ -770,7 +770,7 @@ function renderTurnReady(state: GameState): string {
       </h2>
       <div class="subpanel" style="background:var(--candy-white);">
         <strong style="font-size:0.9rem;">${escapeHtml(info.rule)}</strong>
-        <span class="muted" style="font-size:0.85rem;">Team ${escapeHtml(teamName)} · ${state.settings.turnSeconds}s on the clock</span>
+        <span class="muted" style="font-size:0.85rem;">Team ${escapeHtml(teamName)} · ${state.settings.turnSeconds}s · ${state.bowl.length} card${state.bowl.length === 1 ? '' : 's'} left in deck</span>
       </div>
       ${
         isMyTurn
@@ -827,15 +827,18 @@ function renderTurnActive(state: GameState): string {
                 <div class="display-stats-row">
                   <span class="display-stat-pill">Team ${escapeHtml(teamName)}</span>
                   <span class="display-stat-pill">Guessed: ${guessedThisTurn}</span>
-                  <span class="display-stat-pill">In Bowl: ${state.bowl.length}</span>
+                  <span class="display-stat-pill">Cards Left: ${state.bowl.length}</span>
                 </div>
               </div>
             `
             : `
-              <div class="subpanel" style="text-align:center; padding:28px 16px; margin-block:auto;">
+              <div class="subpanel" style="text-align:center; padding:24px 16px; margin-block:auto;">
                 <h2 style="margin:0;">${escapeHtml(activePlayer?.name || 'Player')} is giving clues!</h2>
                 <p class="muted" style="margin:0;">Team ${escapeHtml(teamName)} — shout out your guesses!</p>
-                <p class="muted" style="margin:0;">Guessed so far this turn: <strong>${guessedThisTurn}</strong></p>
+                <div class="row" style="justify-content:center; margin-block-start:4px;">
+                  <span class="chip">Guessed: ${guessedThisTurn}</span>
+                  <span class="chip chip-team-b">Cards left: ${state.bowl.length}</span>
+                </div>
               </div>
             `
       }
