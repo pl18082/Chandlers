@@ -500,7 +500,7 @@ function renderLobby(state: GameState): string {
   const teamA = players.filter((p) => p.team === 'A');
   const teamB = players.filter((p) => p.team === 'B');
   const me = state.players[myPlayerId];
-  const emptyTeamWarning = teamA.length === 0 || teamB.length === 0;
+  const smallTeamWarning = teamA.length < 3 || teamB.length < 3;
 
   if (mode === 'multiplayer' && isHost) {
     void ensureQrCode(state.roomCode);
@@ -553,8 +553,8 @@ function renderLobby(state: GameState): string {
         </div>
       </div>
       ${
-        emptyTeamWarning && mode === 'multiplayer'
-          ? '<p class="muted" style="margin:0;">Tip: Have at least one player on each team before starting.</p>'
+        smallTeamWarning && mode === 'multiplayer'
+          ? '<p class="muted" style="margin:0;">Tip: Have at least three players on each team before starting.</p>'
           : ''
       }
     </section>

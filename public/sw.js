@@ -1,4 +1,4 @@
-const CACHE_NAME = 'uk-monikers-v2';
+const CACHE_NAME = 'uk-monikers-v3';
 const APP_SHELL = [
   './',
   './index.html',
