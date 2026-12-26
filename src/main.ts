@@ -382,7 +382,7 @@ function renderTopBar(compact = false): string {
     return `
       <header class="topbar topbar--compact">
         <div class="brand">
-          <img class="brand-logo" src="./logo.svg" alt="" width="34" height="34" style="inline-size:34px;block-size:34px;" />
+          <img class="brand-logo" src="./icons/icon-192.png" alt="" width="34" height="34" style="inline-size:34px;block-size:34px;" />
           <div class="brand-text">
             <h1 class="brand-title" style="font-size:1.05rem;">Chandlers</h1>
             <p class="brand-sub">${roomBadge}</p>
@@ -396,7 +396,7 @@ function renderTopBar(compact = false): string {
   return `
     <header class="topbar">
       <div class="brand">
-        <img class="brand-logo" src="./logo.svg" alt="" width="40" height="40" />
+        <img class="brand-logo" src="./icons/icon-192.png" alt="" width="40" height="40" />
         <div class="brand-text">
           <h1 class="brand-title">Chandlers</h1>
           <p class="brand-sub">${roomBadge}</p>

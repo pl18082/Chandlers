@@ -114,9 +114,12 @@ body {
   inline-size: 40px;
   block-size: 40px;
   border-radius: 11px;
+  border: 2.5px solid var(--border);
+  box-shadow: 2px 2px 0 var(--border);
   flex-shrink: 0;
   transform: rotate(-4deg);
   display: block;
+  object-fit: cover;
 }
 
 .brand-text {
@@ -1097,9 +1100,12 @@ dialog::backdrop {
 
 .splash-logo {
   display: block;
-  margin-block-end: 10px;
+  margin-block-end: 12px;
+  border-radius: 22px;
+  border: 3.5px solid var(--candy-cream);
   transform: rotate(3deg);
-  filter: drop-shadow(3px 3px 0 #100921);
+  box-shadow: 5px 5px 0 #100921;
+  object-fit: cover;
 }
 
 .marquee-line-1 {
