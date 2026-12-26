@@ -107,6 +107,10 @@ export interface UIStrings {
   spicyOffOption: string;
   spicyOnOption: string;
   spicyTag: string;
+  addPlayerPlaceholder: string;
+  addPlayerBtn: string;
+  dragTip: string;
+  passToPlayer: (name: string, team: string) => string;
 }
 
 const EN: UIStrings = {
@@ -203,6 +207,10 @@ const EN: UIStrings = {
   spicyOffOption: 'Family-friendly',
   spicyOnOption: '🌶️ Spicy (Cheeky / Adults)',
   spicyTag: '🌶️ Spicy',
+  addPlayerPlaceholder: 'Add player name…',
+  addPlayerBtn: 'Add',
+  dragTip: 'Drag and drop players between teams.',
+  passToPlayer: (name, team) => `Pass to ${name} (${team})!`,
 };
 
 const FR: UIStrings = {
@@ -299,6 +307,10 @@ const FR: UIStrings = {
   spicyOffOption: 'Tout public',
   spicyOnOption: '🌶️ Épicé (Coquin / Adultes)',
   spicyTag: '🌶️ Épicé',
+  addPlayerPlaceholder: 'Ajouter un joueur…',
+  addPlayerBtn: 'Ajouter',
+  dragTip: 'Glissez-déposez les joueurs entre les équipes.',
+  passToPlayer: (name, team) => `Passez à ${name} (${team}) !`,
 };
 
 const ES: UIStrings = {
@@ -359,6 +371,10 @@ const ES: UIStrings = {
   spicyOffOption: 'Apto para todos',
   spicyOnOption: '🌶️ Picante (Adultos)',
   spicyTag: '🌶️ Picante',
+  addPlayerPlaceholder: 'Añadir jugador…',
+  addPlayerBtn: 'Añadir',
+  dragTip: 'Arrastra y suelta jugadores entre equipos.',
+  passToPlayer: (name, team) => `¡Pasa a ${name} (${team})!`,
 };
 
 const DE: UIStrings = {
@@ -417,6 +433,10 @@ const DE: UIStrings = {
   spicyOffOption: 'Familienfreundlich',
   spicyOnOption: '🌶️ Spicy (Frech / ab 16)',
   spicyTag: '🌶️ Spicy',
+  addPlayerPlaceholder: 'Spieler hinzufügen…',
+  addPlayerBtn: 'Hinzufügen',
+  dragTip: 'Spieler per Drag & Drop zwischen den Teams verschieben.',
+  passToPlayer: (name, team) => `Weitergeben an ${name} (${team})!`,
 };
 
 const IT: UIStrings = {
@@ -475,6 +495,10 @@ const IT: UIStrings = {
   spicyOffOption: 'Per tutta la famiglia',
   spicyOnOption: '🌶️ Piccante (Adulti)',
   spicyTag: '🌶️ Piccante',
+  addPlayerPlaceholder: 'Aggiungi giocatore…',
+  addPlayerBtn: 'Aggiungi',
+  dragTip: 'Trascina i giocatori tra le squadre.',
+  passToPlayer: (name, team) => `Passa a ${name} (${team})!`,
 };
 
 const PL: UIStrings = {
@@ -534,6 +558,10 @@ const PL: UIStrings = {
   spicyOffOption: 'Dla całej rodziny',
   spicyOnOption: '🌶️ Pikantny (Dorośli)',
   spicyTag: '🌶️ Pikantny',
+  addPlayerPlaceholder: 'Dodaj gracza…',
+  addPlayerBtn: 'Dodaj',
+  dragTip: 'Przeciągnij i upuść graczy między drużynami.',
+  passToPlayer: (name, team) => `Podaj do: ${name} (${team})!`,
 };
 
 const DICTIONARIES: Record<AppLanguage, UIStrings> = {

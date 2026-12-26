@@ -11,6 +11,7 @@ import {
   generateRoomCode,
   markCardGuessed,
   markCardSkipped,
+  removePlayer,
   resetToLobby,
   setDedicatedHostMode,
   startGameFromLobby,
@@ -22,7 +23,7 @@ import {
 } from './game/engine';
 import { DECK_LOCALES } from './data/decks';
 import { APP_LANGUAGES, getStrings, type UIStrings } from './i18n/translations';
-import type { AppLanguage, ClientMessage, DeckLocale, GameState } from './types';
+import type { AppLanguage, ClientMessage, DeckLocale, GameState, Player, TeamId } from './types';
 import { connectToRoom, type RoomConnection } from './utils/network';
 import {
   isMuted,
@@ -318,11 +319,36 @@ function startPassAndPlay(): void {
   connection?.leave();
   connection = null;
 
-  let state = createInitialState('LOCAL', myPlayerId, 'Player 1');
-  state = addOrReconnectPlayer(state, 'local-b', 'Player 2', 'B');
+  let state = createInitialState('LOCAL', myPlayerId, 'Host', true);
   state = updateSettings(state, { useDrafting: false });
   gameState = state;
   render();
+}
+
+function addLocalPlayerFromInput(): void {
+  if (!gameState || mode !== 'passplay') return;
+  const input = document.getElementById('new-player-name') as HTMLInputElement | null;
+  const name = input?.value.trim() || '';
+  if (!name) return;
+  const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  updateAndBroadcast(addOrReconnectPlayer(gameState, localId, name));
+  window.requestAnimationFrame(() => {
+    const nextInput = document.getElementById('new-player-name') as HTMLInputElement | null;
+    nextInput?.focus();
+  });
+}
+
+function renderPlayerChip(p: Player, canDrag: boolean, canRemove: boolean): string {
+  const isMe = mode === 'multiplayer' && p.id === myPlayerId;
+  const cls = `chip ${isMe ? 'is-me' : ''} ${canDrag ? 'chip-draggable' : ''}`.trim();
+  const dragAttr = canDrag ? `data-drag-player-id="${escapeHtml(p.id)}"` : '';
+  return `<span class="${cls}" ${dragAttr}>${
+    canDrag ? '<span class="chip-grip" aria-hidden="true">⋮⋮</span>' : ''
+  }${escapeHtml(p.name)}${p.isHost && mode === 'multiplayer' ? ' ★' : ''}${
+    canRemove
+      ? `<button type="button" class="chip-remove" data-action="remove-player" data-player-id="${escapeHtml(p.id)}" aria-label="Remove ${escapeHtml(p.name)}">×</button>`
+      : ''
+  }</span>`;
 }
 
 function leaveGame(): void {
@@ -528,8 +554,16 @@ function renderLobby(state: GameState): string {
 
     <section class="panel">
       <h2 class="section-heading">${s.teams}</h2>
+      ${
+        mode === 'passplay'
+          ? `<div class="add-player-row">
+              <input id="new-player-name" class="input" type="text" maxlength="20" enterkeyhint="done" placeholder="${escapeHtml(s.addPlayerPlaceholder)}" />
+              <button type="button" class="btn btn-primary" data-action="add-local-player">${s.addPlayerBtn}</button>
+            </div>`
+          : ''
+      }
       <div class="split">
-        <div class="team-card team-a">
+        <div class="team-card team-a" data-drop-team="A">
           <div class="row" style="justify-content:space-between;">
             <strong>${escapeHtml(state.settings.teamAName)} (${teamA.length})</strong>
             ${
@@ -539,11 +573,11 @@ function renderLobby(state: GameState): string {
             }
           </div>
           <div class="player-chips">
-            ${teamA.map((p) => `<span class="chip ${p.id === myPlayerId ? 'is-me' : ''}">${escapeHtml(p.name)}${p.isHost ? ' ★' : ''}</span>`).join('') || `<span class="muted">${s.noPlayersYet}</span>`}
+            ${teamA.map((p) => renderPlayerChip(p, isHost, mode === 'passplay')).join('') || `<span class="muted">${s.noPlayersYet}</span>`}
           </div>
         </div>
 
-        <div class="team-card team-b">
+        <div class="team-card team-b" data-drop-team="B">
           <div class="row" style="justify-content:space-between;">
             <strong>${escapeHtml(state.settings.teamBName)} (${teamB.length})</strong>
             ${
@@ -553,10 +587,15 @@ function renderLobby(state: GameState): string {
             }
           </div>
           <div class="player-chips">
-            ${teamB.map((p) => `<span class="chip ${p.id === myPlayerId ? 'is-me' : ''}">${escapeHtml(p.name)}${p.isHost ? ' ★' : ''}</span>`).join('') || `<span class="muted">${s.noPlayersYet}</span>`}
+            ${teamB.map((p) => renderPlayerChip(p, isHost, mode === 'passplay')).join('') || `<span class="muted">${s.noPlayersYet}</span>`}
           </div>
         </div>
       </div>
+      ${
+        isHost && players.length > 0
+          ? `<p class="muted" style="margin:0;">${s.dragTip}</p>`
+          : ''
+      }
       ${
         smallTeamWarning && mode === 'multiplayer'
           ? `<p class="muted" style="margin:0;">${s.teamTip}</p>`
@@ -810,7 +849,7 @@ function renderTurnReady(state: GameState): string {
       <h2 style="margin:0; font-size:1.7rem;">
         ${
           mode === 'passplay'
-            ? s.passToTeam(teamName)
+            ? s.passToPlayer(activePlayer?.name || teamName, teamName)
             : isMyTurn
               ? s.yourTurn
               : s.playersTurn(activePlayer?.name || 'Player')
@@ -845,7 +884,14 @@ function renderTurnActive(state: GameState): string {
     ${renderTopBar(true)}
     ${renderScoreboard(state)}
     <section class="panel turn-panel">
-      <div class="stack" style="gap:8px;">
+      <div class="stack" style="gap:6px;">
+        ${
+          mode === 'passplay' && activePlayer
+            ? `<div class="row" style="justify-content:center;">
+                <span class="chip ${state.activeTeam === 'A' ? 'chip-team-a' : 'chip-team-b'}">${escapeHtml(activePlayer.name)} · ${escapeHtml(teamName)}</span>
+              </div>`
+            : ''
+        }
         <div id="turn-timer-num" class="timer-big ${secLeft <= 10 ? 'urgent' : ''}">${secLeft}s</div>
         <div class="timer-bar-wrap">
           <div id="turn-timer-bar" class="timer-bar" style="width:${pct}%"></div>
@@ -1144,6 +1190,16 @@ appEl.addEventListener('click', (e) => {
     case 'join-team-b':
       sendClientAction({ type: 'switch_team', playerId: myPlayerId, team: 'B' });
       break;
+    case 'add-local-player':
+      addLocalPlayerFromInput();
+      break;
+    case 'remove-player': {
+      const playerId = target.dataset.playerId;
+      if (playerId && gameState && mode === 'passplay') {
+        updateAndBroadcast(removePlayer(gameState, playerId));
+      }
+      break;
+    }
     case 'start-game':
       if (gameState && isHost) {
         updateAndBroadcast(startGameFromLobby(gameState));
@@ -1262,6 +1318,99 @@ appEl.addEventListener('change', (e) => {
 });
 
 render();
+
+// Enter key support for adding local players in pass-and-play setup
+appEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.target as HTMLElement).id === 'new-player-name') {
+    e.preventDefault();
+    addLocalPlayerFromInput();
+  }
+});
+
+// Pointer-based Drag & Drop between teams (works on mouse, iPad, iOS Safari & Android Chrome)
+let dragPlayerId: string | null = null;
+let dragSourceEl: HTMLElement | null = null;
+let dragGhostEl: HTMLElement | null = null;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragActive = false;
+
+function clearDragHighlights(): void {
+  appEl.querySelectorAll('.team-card.is-drop-target').forEach((el) => {
+    el.classList.remove('is-drop-target');
+  });
+}
+
+function endDrag(): void {
+  clearDragHighlights();
+  dragSourceEl?.classList.remove('is-dragging');
+  dragGhostEl?.remove();
+  dragPlayerId = null;
+  dragSourceEl = null;
+  dragGhostEl = null;
+  dragActive = false;
+}
+
+appEl.addEventListener('pointerdown', (e) => {
+  if (!isHost || !gameState || gameState.phase !== 'lobby') return;
+  const target = e.target as HTMLElement;
+  if (target.closest('[data-action="remove-player"]')) return;
+  const chip = target.closest<HTMLElement>('[data-drag-player-id]');
+  if (!chip) return;
+  dragPlayerId = chip.dataset.dragPlayerId || null;
+  if (!dragPlayerId) return;
+  dragSourceEl = chip;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  dragActive = false;
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!dragPlayerId || !dragSourceEl) return;
+  const dx = e.clientX - dragStartX;
+  const dy = e.clientY - dragStartY;
+  if (!dragActive && Math.hypot(dx, dy) > 6) {
+    dragActive = true;
+    dragSourceEl.classList.add('is-dragging');
+    const ghost = dragSourceEl.cloneNode(true) as HTMLElement;
+    ghost.classList.remove('is-dragging');
+    ghost.classList.add('chip-drag-ghost');
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
+    document.body.appendChild(ghost);
+    dragGhostEl = ghost;
+  }
+  if (!dragActive || !dragGhostEl) return;
+
+  dragGhostEl.style.left = `${e.clientX}px`;
+  dragGhostEl.style.top = `${e.clientY}px`;
+  clearDragHighlights();
+  const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop-team]');
+  if (under) {
+    const team = under.dataset.dropTeam as TeamId | undefined;
+    if (team && gameState?.players[dragPlayerId]?.team !== team) {
+      under.classList.add('is-drop-target');
+    }
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!dragPlayerId) return;
+  const playerId = dragPlayerId;
+  const wasDragging = dragActive;
+  let dropTeam: TeamId | undefined;
+  if (wasDragging) {
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop-team]');
+    const tId = under?.dataset.dropTeam;
+    if (tId === 'A' || tId === 'B') dropTeam = tId;
+  }
+  endDrag();
+  if (wasDragging && dropTeam && gameState && gameState.players[playerId]?.team !== dropTeam) {
+    updateAndBroadcast(switchPlayerTeam(gameState, playerId, dropTeam));
+  }
+});
+
+window.addEventListener('pointercancel', endDrag);
 
 // PWA service worker registration & Android Chrome install prompt
 if ('serviceWorker' in navigator) {

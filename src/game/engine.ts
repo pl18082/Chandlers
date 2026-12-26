@@ -212,6 +212,17 @@ export function switchPlayerTeam(state: GameState, playerId: string, team: TeamI
   });
 }
 
+export function removePlayer(state: GameState, playerId: string): GameState {
+  if (!state.players[playerId]) return state;
+  const nextPlayers = { ...state.players };
+  delete nextPlayers[playerId];
+  return rebuildTurnOrders({
+    ...state,
+    players: nextPlayers,
+    updatedAt: Date.now(),
+  });
+}
+
 export function updateSettings(state: GameState, partial: Partial<GameSettings>): GameState {
   return {
     ...state,

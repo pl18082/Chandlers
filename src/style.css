@@ -625,6 +625,82 @@ select {
   background: var(--team-b-soft);
 }
 
+.chip-draggable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  padding-inline: 10px 8px;
+}
+
+.chip-draggable:active {
+  cursor: grabbing;
+}
+
+.chip-draggable.is-dragging {
+  opacity: 0.35;
+}
+
+.chip-grip {
+  color: var(--text-muted);
+  font-weight: 900;
+  letter-spacing: -0.1em;
+  line-height: 1;
+}
+
+.chip-remove {
+  appearance: none;
+  border: none;
+  background: rgba(27, 16, 53, 0.12);
+  color: var(--text);
+  border-radius: 999px;
+  inline-size: 22px;
+  block-size: 22px;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.chip-remove:hover {
+  background: var(--candy-red);
+  color: #fff;
+}
+
+.chip-drag-ghost {
+  position: fixed;
+  z-index: 9998;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1.08) rotate(-3deg);
+  box-shadow: 5px 5px 0 var(--border);
+  background: var(--candy-cream);
+}
+
+.team-card.is-drop-target {
+  outline: 3.5px dashed var(--border);
+  outline-offset: -2px;
+  transform: scale(1.02);
+  box-shadow: 6px 6px 0 var(--border);
+}
+
+.add-player-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.add-player-row .input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.add-player-row .btn {
+  flex-shrink: 0;
+}
+
 /* Turn Active Layout */
 .turn-panel {
   flex: 1;
