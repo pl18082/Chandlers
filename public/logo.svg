@@ -12,7 +12,11 @@
     <path d="M18 128 L128 18 L128 38 L38 128 Z" fill="#ff9248" opacity="0.75"/>
   </g>
   <!-- Playing card centre badge -->
-  <rect x="22" y="26" width="76" height="68" rx="16" fill="#fff3d6" stroke="#1b1035" stroke-width="5"/>
-  <text x="60" y="59" text-anchor="middle" font-family="'Trebuchet MS', system-ui, sans-serif" font-weight="900" font-size="29" fill="#ff476f" letter-spacing="1">UK</text>
-  <text x="60" y="80" text-anchor="middle" font-family="'Trebuchet MS', system-ui, sans-serif" font-weight="900" font-size="11.5" fill="#1b1035" letter-spacing="1.4">MONIKERS</text>
+  <rect x="18" y="28" width="84" height="64" rx="16" fill="#fff3d6" stroke="#1b1035" stroke-width="5"/>
+  <text x="60" y="60" text-anchor="middle" font-family="'Trebuchet MS', system-ui, sans-serif" font-weight="900" font-size="13.5" fill="#1b1035" letter-spacing="0.8">CHANDLERS</text>
+  <!-- Playful Friends-style candy dots -->
+  <circle cx="34" cy="76" r="5" fill="#ff476f" stroke="#1b1035" stroke-width="2"/>
+  <circle cx="51" cy="76" r="5" fill="#ff9248" stroke="#1b1035" stroke-width="2"/>
+  <circle cx="69" cy="76" r="5" fill="#18c97a" stroke="#1b1035" stroke-width="2"/>
+  <circle cx="86" cy="76" r="5" fill="#3b82f6" stroke="#1b1035" stroke-width="2"/>
 </svg>

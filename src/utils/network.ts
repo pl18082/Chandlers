@@ -1,7 +1,7 @@
 import mqtt, { type MqttClient } from 'mqtt';
 import type { ClientMessage, HostMessage } from '../types';
 
-const TOPIC_PREFIX = 'uk-monikers-party-v1';
+const TOPIC_PREFIX = 'chandlers-party-v1';
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',

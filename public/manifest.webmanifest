@@ -1,7 +1,7 @@
 {
-  "name": "UK Monikers",
-  "short_name": "UK Monikers",
-  "description": "Three-round UK party game for Android and iOS",
+  "name": "Chandlers",
+  "short_name": "Chandlers",
+  "description": "Three-round international party game for Android and iOS",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

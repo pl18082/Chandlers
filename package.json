@@ -1,8 +1,8 @@
 {
-  "name": "uk-monikers",
+  "name": "chandlers",
   "private": true,
   "version": "1.0.0",
-  "description": "UK-friendly Monikers party game with serverless WebRTC multiplayer",
+  "description": "Chandlers — international 3-round party game",
   "type": "module",
   "scripts": {
     "dev": "vite --host",

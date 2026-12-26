@@ -631,7 +631,7 @@ select {
   justify-content: space-between;
 }
 
-/* Monikers Playing Card */
+/* Chandlers Playing Card */
 .moniker-card {
   background: var(--card-bg);
   color: var(--card-text);

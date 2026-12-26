@@ -35,8 +35,8 @@ import {
   unlockAudio,
 } from './utils/sound';
 
-const PLAYER_ID_KEY = 'uk_monikers_player_id';
-const PLAYER_NAME_KEY = 'uk_monikers_player_name';
+const PLAYER_ID_KEY = 'chandlers_player_id';
+const PLAYER_NAME_KEY = 'chandlers_player_name';
 
 function getOrCreatePlayerId(): string {
   const existing = localStorage.getItem(PLAYER_ID_KEY);
@@ -358,7 +358,7 @@ function renderTopBar(compact = false): string {
         <div class="brand">
           <img class="brand-logo" src="./logo.svg" alt="" width="34" height="34" style="inline-size:34px;block-size:34px;" />
           <div class="brand-text">
-            <h1 class="brand-title" style="font-size:1.05rem;">UK Monikers</h1>
+            <h1 class="brand-title" style="font-size:1.05rem;">Chandlers</h1>
             <p class="brand-sub">${roomBadge}</p>
           </div>
         </div>
@@ -372,7 +372,7 @@ function renderTopBar(compact = false): string {
       <div class="brand">
         <img class="brand-logo" src="./logo.svg" alt="" width="40" height="40" />
         <div class="brand-text">
-          <h1 class="brand-title">UK Monikers</h1>
+          <h1 class="brand-title">Chandlers</h1>
           <p class="brand-sub">${roomBadge}</p>
         </div>
       </div>
