@@ -13,6 +13,7 @@ import { IT_CARDS } from './it-IT';
 import { IT_EXTRA_CARDS } from './it-IT-extra';
 import { PL_CARDS } from './pl-PL';
 import { PL_EXTRA_CARDS } from './pl-PL-extra';
+import { ALL_SPICY_CARDS, getSpicyDeckForLocale } from './spicy';
 
 export interface LocaleOption {
   locale: DeckLocale;
@@ -56,8 +57,10 @@ export const ALL_CARDS: MonikersCard[] = [
   ...DE_CH_FULL,
   ...IT_IT_FULL,
   ...PL_PL_FULL,
+  ...ALL_SPICY_CARDS,
 ];
 
-export function getDeckForLocale(locale: DeckLocale): MonikersCard[] {
-  return DECKS_BY_LOCALE[locale] ?? EN_GB_FULL;
+export function getDeckForLocale(locale: DeckLocale, includeSpicy = false): MonikersCard[] {
+  const base = DECKS_BY_LOCALE[locale] ?? EN_GB_FULL;
+  return includeSpicy ? [...base, ...getSpicyDeckForLocale(locale)] : base;
 }

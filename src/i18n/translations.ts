@@ -103,6 +103,10 @@ export interface UIStrings {
   round3Rule: string;
   rulesHeading: string;
   rulesGotIt: string;
+  spicyModeLabel: string;
+  spicyOffOption: string;
+  spicyOnOption: string;
+  spicyTag: string;
 }
 
 const EN: UIStrings = {
@@ -195,6 +199,10 @@ const EN: UIStrings = {
   round3Rule: 'Actions only! No speaking, mouthing words, or sound effects.',
   rulesHeading: 'How to Play Monikers',
   rulesGotIt: "Got it, let's play",
+  spicyModeLabel: '🌶️ Spicy Mode',
+  spicyOffOption: 'Family-friendly',
+  spicyOnOption: '🌶️ Spicy (Cheeky / Adults)',
+  spicyTag: '🌶️ Spicy',
 };
 
 const FR: UIStrings = {
@@ -287,6 +295,10 @@ const FR: UIStrings = {
   round3Rule: 'Gestes uniquement ! Interdiction de parler ou de faire des bruits.',
   rulesHeading: 'Comment jouer à Monikers',
   rulesGotIt: 'Compris, on joue !',
+  spicyModeLabel: '🌶️ Mode Épicé',
+  spicyOffOption: 'Tout public',
+  spicyOnOption: '🌶️ Épicé (Coquin / Adultes)',
+  spicyTag: '🌶️ Épicé',
 };
 
 const ES: UIStrings = {
@@ -343,6 +355,10 @@ const ES: UIStrings = {
   round2Rule: 'Solo UNA palabra por carta. Sin gestos ni sonidos.',
   round3Title: 'Ronda 3: Mímica',
   round3Rule: '¡Solo gestos! Nada de hablar ni hacer ruidos.',
+  spicyModeLabel: '🌶️ Modo Picante',
+  spicyOffOption: 'Apto para todos',
+  spicyOnOption: '🌶️ Picante (Adultos)',
+  spicyTag: '🌶️ Picante',
 };
 
 const DE: UIStrings = {
@@ -397,6 +413,10 @@ const DE: UIStrings = {
   round2Rule: 'Nur EIN Wort pro Karte. Keine Gesten, keine Geräusche.',
   round3Title: 'Runde 3: Pantomime',
   round3Rule: 'Nur Gesten! Kein Sprechen und keine Laute.',
+  spicyModeLabel: '🌶️ Spicy-Modus',
+  spicyOffOption: 'Familienfreundlich',
+  spicyOnOption: '🌶️ Spicy (Frech / ab 16)',
+  spicyTag: '🌶️ Spicy',
 };
 
 const IT: UIStrings = {
@@ -451,6 +471,10 @@ const IT: UIStrings = {
   round2Rule: 'Solo UNA parola per carta. Niente gesti o suoni.',
   round3Title: 'Round 3: Mimo',
   round3Rule: 'Solo gesti! Vietato parlare o fare versi.',
+  spicyModeLabel: '🌶️ Modalità Piccante',
+  spicyOffOption: 'Per tutta la famiglia',
+  spicyOnOption: '🌶️ Piccante (Adulti)',
+  spicyTag: '🌶️ Piccante',
 };
 
 const PL: UIStrings = {
@@ -506,6 +530,10 @@ const PL: UIStrings = {
   round2Rule: 'Powiedz tylko JEDNO słowo na kartę. Bez gestów i dźwięków.',
   round3Title: 'Runda 3: Kalambury',
   round3Rule: 'Tylko gesty! Zakaz mówienia i wydawania dźwięków.',
+  spicyModeLabel: '🌶️ Tryb Pikantny',
+  spicyOffOption: 'Dla całej rodziny',
+  spicyOnOption: '🌶️ Pikantny (Dorośli)',
+  spicyTag: '🌶️ Pikantny',
 };
 
 const DICTIONARIES: Record<AppLanguage, UIStrings> = {

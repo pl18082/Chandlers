@@ -670,6 +670,28 @@ select {
   font-weight: 900;
 }
 
+.spicy-pill {
+  background: var(--candy-red);
+  color: #fff;
+  border: 2px solid var(--border);
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.moniker-card.is-spicy {
+  border-color: var(--candy-red);
+  background: linear-gradient(180deg, #fffdf8 0%, #fff0f4 100%);
+  box-shadow: 6px 6px 0 var(--candy-red);
+}
+
+.draft-card.is-spicy:not(.selected) {
+  background: #fff5f8;
+  border-color: #a82043;
+}
+
 .card-title {
   font-size: clamp(1.55rem, 6vw, 2.25rem);
   font-weight: 900;

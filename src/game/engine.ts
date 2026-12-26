@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   quickDeckSize: 36,
   allowSkip: true,
   dedicatedHost: false,
+  spicyMode: false,
   language: 'en',
   deckLocale: 'en-GB',
 };
@@ -223,12 +224,29 @@ export function startGameFromLobby(state: GameState): GameState {
   const playersList = Object.values(state.players);
   if (playersList.length === 0) return state;
 
-  const localeDeck = getDeckForLocale(state.settings.deckLocale);
-  const shuffledAll = shuffle(localeDeck.map((c) => c.id));
+  const localeDeck = getDeckForLocale(state.settings.deckLocale, state.settings.spicyMode);
+
+  // When Spicy Mode is on, interleave ~1/3 spicy cards so games actually feel cheeky
+  let orderedPool: string[];
+  if (state.settings.spicyMode) {
+    const cleanIds = shuffle(localeDeck.filter((c) => !c.spicy).map((c) => c.id));
+    const spicyIds = shuffle(localeDeck.filter((c) => c.spicy).map((c) => c.id));
+    const mixed: string[] = [];
+    let ci = 0;
+    let si = 0;
+    while (ci < cleanIds.length || si < spicyIds.length) {
+      if (ci < cleanIds.length) mixed.push(cleanIds[ci++]);
+      if (ci < cleanIds.length) mixed.push(cleanIds[ci++]);
+      if (si < spicyIds.length) mixed.push(spicyIds[si++]);
+    }
+    orderedPool = mixed;
+  } else {
+    orderedPool = shuffle(localeDeck.map((c) => c.id));
+  }
 
   if (!state.settings.useDrafting) {
-    const deckSize = Math.min(state.settings.quickDeckSize, shuffledAll.length);
-    const masterDeck = shuffledAll.slice(0, deckSize);
+    const deckSize = Math.min(state.settings.quickDeckSize, orderedPool.length);
+    const masterDeck = shuffle(orderedPool.slice(0, deckSize));
     return prepareRound({
       ...state,
       masterDeck,
@@ -247,12 +265,12 @@ export function startGameFromLobby(state: GameState): GameState {
     // Wrap if deck runs out for very large groups
     const hand: string[] = [];
     for (let i = 0; i < handSize; i += 1) {
-      hand.push(shuffledAll[cursor % shuffledAll.length]);
+      hand.push(orderedPool[cursor % orderedPool.length]);
       cursor += 1;
     }
     updatedPlayers[p.id] = {
       ...p,
-      draftHand: hand,
+      draftHand: shuffle(hand),
       draftKept: [],
       draftDone: false,
     };

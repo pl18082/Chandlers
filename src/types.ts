@@ -18,6 +18,7 @@ export interface MonikersCard {
   category: CardCategory;
   points: 1 | 2 | 3;
   blurb: string;
+  spicy?: boolean;
 }
 
 export type TeamId = 'A' | 'B';
@@ -57,6 +58,7 @@ export interface GameSettings {
   quickDeckSize: number;
   allowSkip: boolean;
   dedicatedHost: boolean;
+  spicyMode: boolean;
   language: AppLanguage;
   deckLocale: DeckLocale;
 }

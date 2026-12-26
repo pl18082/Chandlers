@@ -614,13 +614,22 @@ function renderLobby(state: GameState): string {
                 </select>
               </div>
             </div>
-            <div class="field">
-              <label for="deck-mode">${s.deckSetup}</label>
-              <select id="deck-mode" class="input">
-                <option value="draft" ${state.settings.useDrafting ? 'selected' : ''}>${s.draftOption(state.settings.cardsPerPlayer)}</option>
-                <option value="quick30" ${!state.settings.useDrafting && state.settings.quickDeckSize === 30 ? 'selected' : ''}>${s.quickOption(30)}</option>
-                <option value="quick45" ${!state.settings.useDrafting && state.settings.quickDeckSize === 45 ? 'selected' : ''}>${s.quickOption(45)}</option>
-              </select>
+            <div class="split">
+              <div class="field">
+                <label for="deck-mode">${s.deckSetup}</label>
+                <select id="deck-mode" class="input">
+                  <option value="draft" ${state.settings.useDrafting ? 'selected' : ''}>${s.draftOption(state.settings.cardsPerPlayer)}</option>
+                  <option value="quick30" ${!state.settings.useDrafting && state.settings.quickDeckSize === 30 ? 'selected' : ''}>${s.quickOption(30)}</option>
+                  <option value="quick45" ${!state.settings.useDrafting && state.settings.quickDeckSize === 45 ? 'selected' : ''}>${s.quickOption(45)}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="spicy-mode">${s.spicyModeLabel}</label>
+                <select id="spicy-mode" class="input">
+                  <option value="off" ${!state.settings.spicyMode ? 'selected' : ''}>${s.spicyOffOption}</option>
+                  <option value="on" ${state.settings.spicyMode ? 'selected' : ''}>${s.spicyOnOption}</option>
+                </select>
+              </div>
             </div>
             <button type="button" class="btn btn-primary btn-full" data-action="start-game" ${players.length === 0 ? 'disabled' : ''}>
               ${state.settings.useDrafting ? s.dealCards : s.startRound1}
@@ -643,6 +652,10 @@ function renderLobby(state: GameState): string {
               <div class="row" style="justify-content:space-between;">
                 <span class="muted">${s.deckSetup}</span>
                 <strong>${state.settings.useDrafting ? s.draftOption(state.settings.cardsPerPlayer) : s.quickOption(state.settings.quickDeckSize)}</strong>
+              </div>
+              <div class="row" style="justify-content:space-between;">
+                <span class="muted">${s.spicyModeLabel}</span>
+                <strong>${state.settings.spicyMode ? s.spicyOnOption : s.spicyOffOption}</strong>
               </div>
             </div>
             <p class="muted" style="text-align:center; margin:0;">${s.waitingHostStart}</p>
@@ -720,10 +733,13 @@ function renderDrafting(state: GameState): string {
             if (!c) return '';
             const selected = localDraftSelection.has(id);
             return `
-              <button type="button" class="draft-card ${selected ? 'selected' : ''}" data-action="toggle-draft" data-card-id="${id}">
+              <button type="button" class="draft-card ${selected ? 'selected' : ''} ${c.spicy ? 'is-spicy' : ''}" data-action="toggle-draft" data-card-id="${id}">
                 <div class="card-meta">
                   <span>${selected ? '✓ ' : ''}${escapeHtml(c.category)}</span>
-                  <span class="points-pill">${c.points} pt${c.points > 1 ? 's' : ''}</span>
+                  <span class="row" style="gap:4px;">
+                    ${c.spicy ? `<span class="spicy-pill">${s.spicyTag}</span>` : ''}
+                    <span class="points-pill">${c.points} pt${c.points > 1 ? 's' : ''}</span>
+                  </span>
                 </div>
                 <strong style="font-size:1.05rem;">${escapeHtml(c.name)}</strong>
                 <span style="font-size:0.85rem; color:var(--card-muted);">${escapeHtml(c.blurb)}</span>
@@ -839,10 +855,13 @@ function renderTurnActive(state: GameState): string {
       ${
         isMyTurn && card
           ? `
-            <div class="moniker-card">
+            <div class="moniker-card ${card.spicy ? 'is-spicy' : ''}">
               <div class="card-meta">
                 <span>${escapeHtml(card.category)}</span>
-                <span class="points-pill">${card.points} pt${card.points > 1 ? 's' : ''}</span>
+                <span class="row" style="gap:6px;">
+                  ${card.spicy ? `<span class="spicy-pill">${s.spicyTag}</span>` : ''}
+                  <span class="points-pill">${card.points} pt${card.points > 1 ? 's' : ''}</span>
+                </span>
               </div>
               <div class="card-title">${escapeHtml(card.name)}</div>
               <p class="card-blurb">${escapeHtml(card.blurb)}</p>
@@ -1229,6 +1248,8 @@ appEl.addEventListener('change', (e) => {
     updateAndBroadcast(updateSettings(gameState, { teamBName: el.value.trim() || 'Biscuits' }));
   } else if (el.id === 'turn-seconds') {
     updateAndBroadcast(updateSettings(gameState, { turnSeconds: Number(el.value) || 60 }));
+  } else if (el.id === 'spicy-mode') {
+    updateAndBroadcast(updateSettings(gameState, { spicyMode: el.value === 'on' }));
   } else if (el.id === 'deck-mode') {
     if (el.value === 'draft') {
       updateAndBroadcast(updateSettings(gameState, { useDrafting: true }));
