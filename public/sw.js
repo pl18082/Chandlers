@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chandlers-v16';
+const CACHE_NAME = 'chandlers-v17';
 const APP_SHELL = [
   './',
   './index.html',

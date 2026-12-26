@@ -38,6 +38,8 @@ import {
 
 const PLAYER_ID_KEY = 'chandlers_player_id';
 const PLAYER_NAME_KEY = 'chandlers_player_name';
+const SHARED_INSTALL_SEEN_KEY = 'chandlers_shared_install_seen';
+const openedFromSharedLink = new URLSearchParams(window.location.search).has('shared');
 
 function getOrCreatePlayerId(): string {
   const existing = localStorage.getItem(PLAYER_ID_KEY);
@@ -68,6 +70,11 @@ let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 
 const appEl = document.getElementById('app')!;
 const rulesDialog = document.getElementById('rules-dialog') as HTMLDialogElement;
+const shareDialog = document.getElementById('share-dialog') as HTMLDialogElement;
+const shareDialogBody = document.getElementById('share-dialog-body')!;
+const installDialog = document.getElementById('install-dialog') as HTMLDialogElement;
+const installDialogBody = document.getElementById('install-dialog-body')!;
+const shareFab = document.getElementById('share-fab') as HTMLButtonElement;
 
 // Safari fallback for <dialog closedby="any"> per Modern Web Guidance
 if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -75,13 +82,158 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
     const r = dialog.getBoundingClientRect();
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
-  let pressedOutside = false;
-  rulesDialog.addEventListener('pointerdown', (e) => {
-    pressedOutside = outside(e, rulesDialog);
+  for (const dialog of [rulesDialog, shareDialog, installDialog]) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => {
+      pressedOutside = outside(e, dialog);
+    });
+    dialog.addEventListener('pointerup', (e) => {
+      if (pressedOutside && outside(e, dialog)) dialog.close();
+    });
+  }
+}
+
+function getSharedHomeUrl(): string {
+  const url = new URL('./', window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('shared', '1');
+  return url.toString();
+}
+
+function isStandaloneInstalled(): boolean {
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches === true ||
+    nav.standalone === true
+  );
+}
+
+function detectPlatform(): 'ios' | 'android' | 'other' {
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    return 'ios';
+  }
+  if (/Android/i.test(ua)) return 'android';
+  return 'other';
+}
+
+function openShareDialog(): void {
+  const shareUrl = getSharedHomeUrl();
+  const shareText = 'Come play Chandlers — the 3-round international party game!';
+  const encodedUrl = encodeURIComponent(shareUrl);
+  const encodedText = encodeURIComponent(shareText);
+  const encodedCombined = encodeURIComponent(`${shareText} ${shareUrl}`);
+  const canNativeShare = typeof navigator.share === 'function';
+
+  shareDialogBody.innerHTML = `
+    <p class="muted" style="margin:0;">
+      Send Chandlers to your friends — when they open your link, they’ll get quick instructions to add it to their home screen!
+    </p>
+    <div class="share-url-preview">${escapeHtml(shareUrl)}</div>
+    <div class="share-links-grid">
+      <a class="btn btn-success share-link-btn" href="https://wa.me/?text=${encodedCombined}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a class="btn btn-secondary share-link-btn" href="sms:?&amp;body=${encodedCombined}">Messages / SMS</a>
+      <a class="btn btn-accent share-link-btn" href="https://t.me/share/url?url=${encodedUrl}&amp;text=${encodedText}" target="_blank" rel="noopener noreferrer">Telegram</a>
+      <a class="btn btn-ghost share-link-btn" href="https://twitter.com/intent/tweet?text=${encodedText}&amp;url=${encodedUrl}" target="_blank" rel="noopener noreferrer">X / Twitter</a>
+      <a class="btn btn-ghost share-link-btn" href="mailto:?subject=${encodeURIComponent('Play Chandlers!')}&amp;body=${encodedCombined}">Email</a>
+      <button type="button" class="btn btn-primary share-link-btn" data-share-action="copy">Copy Link</button>
+    </div>
+    ${
+      canNativeShare
+        ? '<button type="button" class="btn btn-primary btn-full" data-share-action="native">More Sharing Options…</button>'
+        : ''
+    }
+  `;
+
+  shareDialog.showModal();
+}
+
+function openSharedInstallDialog(): void {
+  const platform = detectPlatform();
+  const iosCard = `
+    <div class="subpanel subpanel-cream">
+      <strong>iPhone &amp; iPad (Safari)</strong>
+      <ol class="install-steps">
+        <li>Tap the <strong>Share</strong> button (square with an arrow pointing up).</li>
+        <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+        <li>Tap <strong>Add</strong> in the top-right corner.</li>
+      </ol>
+    </div>
+  `;
+  const androidCard = `
+    <div class="subpanel">
+      <strong>Android (Chrome)</strong>
+      ${
+        deferredInstallPrompt
+          ? '<button type="button" class="btn btn-success btn-full" data-install-action="prompt">Install Chandlers Now</button>'
+          : ''
+      }
+      <ol class="install-steps">
+        <li>Tap the <strong>⋮ menu</strong> in the top-right corner of Chrome.</li>
+        <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+        <li>Confirm by tapping <strong>Install</strong>.</li>
+      </ol>
+    </div>
+  `;
+
+  installDialogBody.innerHTML = `
+    <p class="muted" style="margin:0;">
+      A friend shared <strong>Chandlers</strong> with you! Add it to your home screen so it opens like a full-screen app for your next game night.
+    </p>
+    <div class="stack" style="margin-block-start:10px;">
+      ${platform === 'ios' ? iosCard : platform === 'android' ? androidCard : `${iosCard}${androidCard}`}
+    </div>
+  `;
+
+  installDialog.showModal();
+}
+
+shareFab.addEventListener('click', () => {
+  unlockAudio();
+  openShareDialog();
+});
+
+shareDialog.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-share-action]');
+  if (!btn) return;
+  const action = btn.dataset.shareAction;
+  const shareUrl = getSharedHomeUrl();
+  if (action === 'copy') {
+    void navigator.clipboard?.writeText(shareUrl);
+    btn.textContent = 'Copied!';
+    window.setTimeout(() => {
+      btn.textContent = 'Copy Link';
+    }, 1500);
+  } else if (action === 'native' && typeof navigator.share === 'function') {
+    void navigator
+      .share({
+        title: 'Chandlers — Party Game',
+        text: 'Come play Chandlers — the 3-round international party game!',
+        url: shareUrl,
+      })
+      .catch(() => {});
+  }
+});
+
+installDialog.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-install-action="prompt"]');
+  if (!btn || !deferredInstallPrompt) return;
+  void deferredInstallPrompt.prompt().then(() => {
+    deferredInstallPrompt = null;
+    installDialog.close();
+    render();
   });
-  rulesDialog.addEventListener('pointerup', (e) => {
-    if (pressedOutside && outside(e, rulesDialog)) rulesDialog.close();
-  });
+});
+
+function updateShareFabVisibility(): void {
+  const phase = gameState?.phase;
+  const isPlayingScreen =
+    mode !== 'home' &&
+    Boolean(gameState) &&
+    (phase === 'turn_ready' || phase === 'turn_active' || phase === 'turn_review');
+  shareFab.hidden = isPlayingScreen;
+  shareFab.classList.toggle('is-raised', mode !== 'home' && phase === 'drafting');
 }
 
 function escapeHtml(text: string): string {
@@ -1080,10 +1232,12 @@ function render(): void {
 
   if (mode === 'home') {
     appEl.innerHTML = renderHome();
+    updateShareFabVisibility();
     return;
   }
   if (!gameState) {
     appEl.innerHTML = renderConnecting();
+    updateShareFabVisibility();
     return;
   }
 
@@ -1113,6 +1267,7 @@ function render(): void {
       appEl.innerHTML = renderGameOver(gameState);
       break;
   }
+  updateShareFabVisibility();
 }
 
 // Delegated click & input handlers
@@ -1474,7 +1629,20 @@ window.addEventListener('appinstalled', () => {
     dismissed = true;
     if (timer !== null) window.clearTimeout(timer);
     splash.classList.add('is-done');
-    window.setTimeout(() => splash.remove(), 480);
+    window.setTimeout(() => {
+      splash.remove();
+      if (
+        openedFromSharedLink &&
+        !localStorage.getItem(SHARED_INSTALL_SEEN_KEY) &&
+        !isStandaloneInstalled()
+      ) {
+        localStorage.setItem(SHARED_INSTALL_SEEN_KEY, '1');
+        const cleaned = new URL(window.location.href);
+        cleaned.searchParams.delete('shared');
+        window.history.replaceState({}, '', cleaned.toString());
+        openSharedInstallDialog();
+      }
+    }, 480);
   };
 
   skipBtn?.addEventListener('click', dismiss);

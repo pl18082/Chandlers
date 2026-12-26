@@ -73,6 +73,59 @@
       </div>
     </dialog>
 
+    <dialog id="share-dialog" closedby="any" aria-labelledby="share-title">
+      <div class="dialog-inner">
+        <div class="dialog-header">
+          <h1 id="share-title">Sharing is caring 💖</h1>
+          <form method="dialog">
+            <button type="submit" class="icon-btn" value="close" aria-label="Close share dialog">✕</button>
+          </form>
+        </div>
+        <div class="dialog-body" id="share-dialog-body"></div>
+      </div>
+    </dialog>
+
+    <dialog id="install-dialog" closedby="any" aria-labelledby="install-title">
+      <div class="dialog-inner">
+        <div class="dialog-header">
+          <h1 id="install-title">Add Chandlers to Home Screen</h1>
+          <form method="dialog">
+            <button type="submit" class="icon-btn" value="close" aria-label="Close install instructions">✕</button>
+          </form>
+        </div>
+        <div class="dialog-body" id="install-dialog-body"></div>
+        <form method="dialog" class="dialog-actions">
+          <button type="submit" class="btn btn-primary" value="ok" autofocus>Got it!</button>
+        </form>
+      </div>
+    </dialog>
+
+    <button
+      type="button"
+      id="share-fab"
+      class="share-fab"
+      aria-label="Share Chandlers"
+      title="Share Chandlers"
+      hidden
+    >
+      <svg class="share-fab-heart" viewBox="0 0 64 60" aria-hidden="true">
+        <path
+          d="M32 56C32 56 5 39 5 20.5C5 11.2 12.2 4 21.2 4C26.4 4 30.2 6.8 32 10.6C33.8 6.8 37.6 4 42.8 4C51.8 4 59 11.2 59 20.5C59 39 32 56 32 56Z"
+          fill="#ff476f"
+          stroke="#1b1035"
+          stroke-width="4.5"
+          stroke-linejoin="round"
+        />
+        <g transform="translate(20, 17)" fill="none" stroke="#fffdf8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="19" cy="4" r="3.2" fill="#fffdf8" />
+          <circle cx="5" cy="12" r="3.2" fill="#fffdf8" />
+          <circle cx="19" cy="20" r="3.2" fill="#fffdf8" />
+          <line x1="7.8" y1="10.4" x2="16.2" y2="5.6" />
+          <line x1="7.8" y1="13.6" x2="16.2" y2="18.4" />
+        </g>
+      </svg>
+    </button>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
