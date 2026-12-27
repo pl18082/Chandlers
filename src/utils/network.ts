@@ -1,20 +1,26 @@
-import mqtt, { type MqttClient } from 'mqtt';
-import type { ClientMessage, HostMessage } from '../types';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  setDoc,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import type { ClientMessage, GameState, HostMessage } from '../types';
+import { getDb } from './firebase';
 
-const TOPIC_PREFIX = 'chandlers-party-v1';
-const BROKERS = [
-  'wss://broker.emqx.io:8084/mqtt',
-  'wss://broker.hivemq.com:8884/mqtt',
-];
+const COLLECTION = 'chandlersRooms';
 
-interface ClientEnvelope {
+interface ActionDoc {
   senderId: string;
   msg: ClientMessage;
+  createdAt: number;
 }
 
-interface HostEnvelope {
-  targetId?: string;
-  msg: HostMessage;
+interface RoomDoc {
+  state: GameState;
+  updatedAt: number;
 }
 
 export interface RoomConnection {
@@ -39,102 +45,83 @@ export function connectToRoom(
   isHost: boolean,
   callbacks: RoomCallbacks,
 ): RoomConnection {
+  const db = getDb();
   const normalized = roomCode.trim().toUpperCase();
-  const baseTopic = `${TOPIC_PREFIX}/room-${normalized}`;
-  const toHostTopic = `${baseTopic}/to-host`;
-  const toClientsTopic = `${baseTopic}/to-clients`;
-  const myPeerId = Math.random().toString(36).slice(2, 10);
+  const roomRef = doc(db, COLLECTION, normalized);
+  const actionsCol = collection(db, COLLECTION, normalized, 'actions');
+  const myPeerId =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID().slice(0, 12)
+      : Math.random().toString(36).slice(2, 12);
 
   let closed = false;
-  let client: MqttClient | null = null;
-  let fallbackTimer: number | null = null;
   const knownPeers = new Set<string>();
+  const unsubs: Unsubscribe[] = [];
 
-  function connectBroker(idx: number): void {
-    if (closed) return;
-    const url = BROKERS[idx % BROKERS.length];
-
-    const c = mqtt.connect(url, {
-      reconnectPeriod: 2500,
-      connectTimeout: 5000,
-      clean: true,
-    });
-    client = c;
-
-    if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
-    fallbackTimer = window.setTimeout(() => {
-      if (!closed && !c.connected) {
-        c.end(true);
-        connectBroker((idx + 1) % BROKERS.length);
-      }
-    }, 4500);
-
-    c.on('connect', () => {
+  if (isHost) {
+    const unsubActions = onSnapshot(actionsCol, (snapshot) => {
       if (closed) return;
-      if (fallbackTimer !== null) {
-        window.clearTimeout(fallbackTimer);
-        fallbackTimer = null;
+      for (const change of snapshot.docChanges()) {
+        if (change.type !== 'added') continue;
+        const data = change.doc.data() as Partial<ActionDoc>;
+        if (data.senderId && data.msg) {
+          if (!knownPeers.has(data.senderId)) {
+            knownPeers.add(data.senderId);
+            callbacks.onPeerJoin?.(data.senderId);
+          }
+          callbacks.onClientMessage?.(data.msg, data.senderId);
+        }
+        void deleteDoc(change.doc.ref).catch(() => {});
       }
-      if (isHost) {
-        c.subscribe(toHostTopic);
-      } else {
-        c.subscribe(toClientsTopic);
+    });
+    unsubs.push(unsubActions);
+  } else {
+    const unsubRoom = onSnapshot(roomRef, (snapshot) => {
+      if (closed || !snapshot.exists()) return;
+      const data = snapshot.data() as Partial<RoomDoc>;
+      if (!data.state) return;
+      if (!knownPeers.has('host')) {
+        knownPeers.add('host');
         callbacks.onPeerJoin?.('host');
       }
+      callbacks.onHostMessage?.({ type: 'state', state: data.state }, 'host');
     });
-
-    c.on('message', (topic, payload) => {
-      if (closed) return;
-      try {
-        const raw = payload.toString();
-        if (isHost && topic === toHostTopic) {
-          const env = JSON.parse(raw) as ClientEnvelope;
-          if (!knownPeers.has(env.senderId)) {
-            knownPeers.add(env.senderId);
-            callbacks.onPeerJoin?.(env.senderId);
-          }
-          callbacks.onClientMessage?.(env.msg, env.senderId);
-        } else if (!isHost && topic === toClientsTopic) {
-          const env = JSON.parse(raw) as HostEnvelope;
-          if (env.targetId && env.targetId !== myPeerId) return;
-          knownPeers.add('host');
-          callbacks.onHostMessage?.(env.msg, 'host');
-        }
-      } catch {
-        // Ignore malformed payloads
-      }
-    });
+    unsubs.push(unsubRoom);
   }
-
-  connectBroker(0);
 
   return {
     roomCode: normalized,
     isHost,
     sendToHost: (msg) => {
-      if (!client?.connected) return;
-      const env: ClientEnvelope = { senderId: myPeerId, msg };
-      client.publish(toHostTopic, JSON.stringify(env));
+      if (closed) return;
+      const payload: ActionDoc = {
+        senderId: myPeerId,
+        msg,
+        createdAt: Date.now(),
+      };
+      void addDoc(actionsCol, payload).catch(() => {});
     },
     broadcastState: (msg) => {
-      if (!client?.connected) return;
-      const env: HostEnvelope = { msg };
-      client.publish(toClientsTopic, JSON.stringify(env));
+      if (closed || msg.type !== 'state') return;
+      const payload: RoomDoc = {
+        state: msg.state,
+        updatedAt: Date.now(),
+      };
+      void setDoc(roomRef, payload).catch(() => {});
     },
-    sendToPeer: (msg, peerId) => {
-      if (!client?.connected) return;
-      const env: HostEnvelope = { targetId: peerId, msg };
-      client.publish(toClientsTopic, JSON.stringify(env));
+    sendToPeer: (msg, _peerId) => {
+      if (closed || msg.type !== 'state') return;
+      const payload: RoomDoc = {
+        state: msg.state,
+        updatedAt: Date.now(),
+      };
+      void setDoc(roomRef, payload).catch(() => {});
     },
     getPeerCount: () => knownPeers.size,
     leave: () => {
       closed = true;
-      if (fallbackTimer !== null) {
-        window.clearTimeout(fallbackTimer);
-        fallbackTimer = null;
-      }
-      client?.end(true);
-      client = null;
+      for (const unsub of unsubs) unsub();
+      unsubs.length = 0;
     },
   };
 }
