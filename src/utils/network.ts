@@ -5,12 +5,14 @@ import {
   doc,
   onSnapshot,
   setDoc,
+  Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { ClientMessage, GameState, HostMessage } from '../types';
 import { getDb } from './firebase';
 
 const COLLECTION = 'chandlersRooms';
+const ROOM_TTL_MS = 30 * 24 * 60 * 60_000; // 30 days
 
 interface ActionDoc {
   senderId: string;
@@ -21,6 +23,7 @@ interface ActionDoc {
 interface RoomDoc {
   state: GameState;
   updatedAt: number;
+  expireAt: Timestamp;
 }
 
 export interface RoomConnection {
@@ -103,17 +106,21 @@ export function connectToRoom(
     },
     broadcastState: (msg) => {
       if (closed || msg.type !== 'state') return;
+      const now = Date.now();
       const payload: RoomDoc = {
         state: msg.state,
-        updatedAt: Date.now(),
+        updatedAt: now,
+        expireAt: Timestamp.fromMillis(now + ROOM_TTL_MS),
       };
       void setDoc(roomRef, payload).catch(() => {});
     },
     sendToPeer: (msg, _peerId) => {
       if (closed || msg.type !== 'state') return;
+      const now = Date.now();
       const payload: RoomDoc = {
         state: msg.state,
-        updatedAt: Date.now(),
+        updatedAt: now,
+        expireAt: Timestamp.fromMillis(now + ROOM_TTL_MS),
       };
       void setDoc(roomRef, payload).catch(() => {});
     },
